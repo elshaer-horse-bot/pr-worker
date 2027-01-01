@@ -509,7 +509,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012409';
+  var PAGE_BUILD = '202701012414';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -730,7 +730,9 @@
         : (a.status === 'stopped' ? (a.lastError || 'متوقف — مش هيشتغل لحد ما تشغله')
           : (a.lastActionAt ? 'آخر فعل ' + ago(a.lastActionAt) : 'جاهز يبدأ'));
       var actv = worker().active, nowT = Date.now(), turn = '';
-      if (worker().running) {
+      if (a.status === 'stopped') {
+        turn = '';
+      } else if (worker().running) {
         if (actv && actv.username === a.username && nowT < actv.until) turn = 'شغال دلوقتي — لحد ' + clockStr(actv.until);
         else if (a.restUntil && a.restUntil > nowT) turn = 'مستريح لحد ' + clockStr(a.restUntil);
         else turn = 'مستني دوره';
