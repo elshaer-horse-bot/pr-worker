@@ -207,6 +207,7 @@
     if (!d.settings.hourlyCap) d.settings.hourlyCap = 6;
     if (!d.settings.workMins) d.settings.workMins = 10;
     if (!d.settings.restMins) d.settings.restMins = 20;
+    if (d.settings.accepted === undefined) d.settings.accepted = false;
     if (d.settings.testMode === undefined) d.settings.testMode = true;
     if (d.settings.notifications === undefined) d.settings.notifications = true;
     if (!d.history) d.history = [];
@@ -508,7 +509,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012405';
+  var PAGE_BUILD = '202701012409';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -724,9 +725,9 @@
       var used = a.todayCount || 0;
       var pct = Math.min(100, Math.round(used * 100 / Math.max(1, cap)));
       var tag = a.status === 'connected' ? '<span class="tag ok">متصل</span>'
-        : (a.status === 'needs_login' ? '<span class="tag warn">محتاج دخول</span>' : '<span class="tag">متوقف</span>');
+        : (a.status === 'needs_login' ? '<span class="tag warn">محتاج دخول</span>' : '<span class="tag warn">الحساب متوقف</span>');
       var meta = a.status === 'needs_login' ? 'الجلسة خلصت، سجّل الدخول تاني'
-        : (a.status === 'stopped' ? (a.lastError || 'موقوف من عندك')
+        : (a.status === 'stopped' ? (a.lastError || 'متوقف — مش هيشتغل لحد ما تشغله')
           : (a.lastActionAt ? 'آخر فعل ' + ago(a.lastActionAt) : 'جاهز يبدأ'));
       var actv = worker().active, nowT = Date.now(), turn = '';
       if (worker().running) {
@@ -1034,7 +1035,11 @@
     if (act.indexOf('size:') === 0) { P.size = act.slice(5); AVIEW = 'main'; savePrefs(); afterPref(); return; }
     if (act.indexOf('rad:') === 0) { P.rad = act.slice(4); AVIEW = 'main'; savePrefs(); afterPref(); return; }
     if (act.indexOf('lang:') === 0) { P.lang = act.slice(5); AVIEW = 'main'; savePrefs(); afterPref(); return; }
-    if (act === 'start') { call('start').then(function (r) { if (r && r.ok === false) { toast(r.message || 'مش قادر يبدأ'); return; } toast('بدأ التنفيذ'); load(true); }); return; }
+    if (act === 'start') {
+      if (!settings().accepted) { showWarn(); return; }
+      call('start').then(function (r) { if (r && r.ok === false) { toast(r.message || 'مش قادر يبدأ'); return; } toast('بدأ التنفيذ'); load(true); });
+      return;
+    }
     if (act === 'stop') { call('stop').then(function (r) { if (r && r.ok === false) { toast(r.message || 'مش قادر يوقف'); return; } toast('وقّف التنفيذ'); load(true); }); return; }
     if (act === 'pause') { call('pause', { paused: !worker().paused }).then(function () { load(true); }); return; }
     if (act === 'add') { call('addAccount').then(function (r) { if (r && r.ok === false) { toast(r.message); return; } toast('سجّل الدخول في إنستجرام'); }); return; }
@@ -1171,6 +1176,28 @@
       inp.remove();
     });
     inp.click();
+  }
+
+  function showWarn() {
+    var body = document.getElementById('sheetBody');
+    body.innerHTML = '<h3>قبل ما تبدأ</h3>' +
+      '<div class="sub" style="font-size:13px;line-height:1.75;margin:10px 0 16px">إنستجرام بتمنع الأتمتة في شروط استخدامها، وممكن توقف الحساب أو تقفله. التطبيق مش مسؤول عن أي حساب بيتوقف، والاستخدام على مسؤولية صاحب الحساب. ابدأ بحدود صغيرة.</div>' +
+      '<button class="btn block" data-sheet="accept">أوافق، ابدأ</button>' +
+      '<button class="btn quiet block" data-sheet="cancel" style="margin-top:8px">إلغاء</button>';
+    document.getElementById('sheet').classList.add('on');
+    body.querySelectorAll('[data-sheet]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var a = b.getAttribute('data-sheet');
+        document.getElementById('sheet').classList.remove('on');
+        if (a !== 'accept') return;
+        call('setSetting', { key: 'accepted', value: true }).then(function () {
+          call('start').then(function (r) {
+            if (r && r.ok === false) { toast(r.message || 'مش قادر يبدأ'); load(true); return; }
+            toast('بدأ التنفيذ'); load(true);
+          });
+        });
+      });
+    });
   }
 
   function openMenu(username) {
