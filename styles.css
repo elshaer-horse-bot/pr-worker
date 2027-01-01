@@ -254,7 +254,7 @@ main{flex:1;padding:20px 18px 40px;width:100%;max-width:920px;margin:0 auto}
   .topbar h1{font-size:24px}
   .topbar .sub{font-size:13px}
   main{max-width:880px;padding:28px 40px 56px;margin:0 auto}
-  .pill{display:inline-flex}
+  .pill:empty{display:none}
   .stats{gap:12px}
   .stat .v{font-size:24px}
   .balance .amount{font-size:48px}
