@@ -435,7 +435,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012235';
+  var PAGE_BUILD = '202701012334';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -610,14 +610,16 @@
     if (!list.length) {
       html += '<div class="card">' + empty('users', 'مفيش حسابات لسه',
         'ضيف حساب إنستجرام، سجّل الدخول مرة واحدة، وبعدها التطبيق يشتغل عليه لوحده.',
-        '<button class="btn" data-act="add">' + ic('plus') + ' ضيف حساب إنستجرام</button>') + '</div>';
+        '<button class="btn" data-act="add">' + ic('plus') + ' ضيف حساب إنستجرام</button>' +
+        '<button class="btn quiet" data-act="sync" style="margin-top:10px">زامن الحسابات من pr.social</button>') + '</div>';
       html += '<div class="card plain" style="margin-top:14px">' +
         '<div class="sub">كل حساب محتاج تسجيل دخول مرة واحدة بس. لو إنستجرام فصل الجلسة، الحساب يظهر «محتاج دخول» ويقف لحد ما تدخل تاني.</div></div>';
       return html;
     }
 
     html += '<div class="section"><div class="h2">' + list.length + ' حسابات · ' + connected() + ' شغالين</div>' +
-      '<button class="btn quiet sm" data-act="add">' + ic('plus') + ' ضيف</button></div>';
+      '<span style="display:flex;gap:8px"><button class="btn quiet sm" data-act="sync">زامن</button>' +
+      '<button class="btn quiet sm" data-act="add">' + ic('plus') + ' ضيف</button></span></div>';
 
     list.forEach(function (a) {
       var cap = a.cap || settings().dailyCap || 80;
@@ -913,8 +915,18 @@
       toast('بنتأكد من المفتاح…');
       call('verifyKey', { key: key }).then(function (r) {
         if (r && r.ok) {
-          S.state = r.state; S.route = accounts().length ? 'home' : 'accounts'; render();
-          toast('المفتاح شغال');
+          S.state = r.state; render();
+          toast('المفتاح شغال — بجيب حساباتك…');
+          call('syncAccounts').then(function (res) {
+            if (res && res.ok === false) { toast(res.message || 'مش قادر أزامن'); S.route = accounts().length ? 'home' : 'accounts'; render(); return; }
+            if (res && res.accounts) {
+              S.state = res;
+              S.route = res.accounts.length ? 'home' : 'accounts'; render();
+              toast(res.accounts.length ? 'المفتاح شغال — ' + res.accounts.length + ' حساب متزامن' : 'المفتاح شغال — مفيش حسابات مربوطة');
+              return;
+            }
+            S.route = accounts().length ? 'home' : 'accounts'; render();
+          });
           return;
         }
         if (r && r.saved && r.state) { S.state = r.state; render(); }
