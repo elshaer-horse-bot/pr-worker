@@ -1,0 +1,743 @@
+/* PR Worker — UI (app + web preview) */
+(function () {
+  'use strict';
+
+  var IS_APP = typeof window.Android !== 'undefined';
+  var S = {
+    state: null,
+    route: null,
+    filter: 'all',
+    seq: 0,
+    pending: {}
+  };
+
+  var P = { theme: 'dark', accent: 'green', lang: 'ar', bg: 'glow' };
+  var ACCENTS = {
+    green:  ['#2BE07C', '#0E7A46'],
+    blue:   ['#4C8DFF', '#1D5BD6'],
+    purple: ['#A56BFF', '#6C2BD9'],
+    pink:   ['#FF6BA9', '#C4256A'],
+    orange: ['#FF9F45', '#B9631A'],
+    teal:   ['#2ED3D3', '#0B8181']
+  };
+  var BG = ['glow', 'plain', 'dots', 'grid'];
+
+  function hexA(hex, a) {
+    var n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  function loadPrefs() {
+    try {
+      var r = JSON.parse(localStorage.getItem('prw.prefs') || '{}');
+      ['theme', 'accent', 'lang', 'bg'].forEach(function (k) { if (r[k]) P[k] = r[k]; });
+    } catch (e) {}
+    var q = location.search || '';
+    var m;
+    if ((m = q.match(/[?&]theme=(dark|light)/))) P.theme = m[1];
+    if ((m = q.match(/[?&]accent=([a-z]+)/)) && ACCENTS[m[1]]) P.accent = m[1];
+    if ((m = q.match(/[?&]bg=([a-z]+)/)) && BG.indexOf(m[1]) >= 0) P.bg = m[1];
+    if ((m = q.match(/[?&]lang=(ar|en)/))) P.lang = m[1];
+  }
+  function savePrefs() {
+    try { localStorage.setItem('prw.prefs', JSON.stringify(P)); } catch (e) {}
+  }
+  function applyPrefs() {
+    var d = document.documentElement;
+    var a = ACCENTS[P.accent] || ACCENTS.green;
+    d.setAttribute('data-theme', P.theme);
+    d.setAttribute('data-bg', P.bg);
+    d.setAttribute('dir', P.lang === 'en' ? 'ltr' : 'rtl');
+    d.setAttribute('lang', P.lang === 'en' ? 'en' : 'ar');
+    document.body.setAttribute('data-bg', P.bg);
+    d.style.setProperty('--green', a[0]);
+    d.style.setProperty('--green-ink', P.theme === 'light' ? a[1] : a[0]);
+    d.style.setProperty('--green-dim', hexA(a[0], P.theme === 'light' ? 0.14 : 0.12));
+    d.style.setProperty('--green-20', hexA(a[0], 0.2));
+    d.style.setProperty('--green-30', hexA(a[0], 0.3));
+  }
+
+  var I = {
+    home: '<path d="M4 10.5 12 4l8 6.5"/><path d="M6.5 9.5V19h11V9.5"/>',
+    users: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c0-2.7 2.4-4.6 5.5-4.6s5.5 1.9 5.5 4.6"/><path d="M16 5.4a3 3 0 0 1 0 5.4"/><path d="M17.6 14.6c1.8.7 2.9 2.2 2.9 4.4"/>',
+    bolt: '<path d="M13 3 5.5 13.5H11l-1 7.5 7.5-10.5H12z"/>',
+    clock: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.6V12l3 1.9"/>',
+    gear: '<circle cx="12" cy="12" r="2.8"/><path d="M19.2 15a1.6 1.6 0 0 0 .3 1.8 2 2 0 1 1-2.7 2.7 1.6 1.6 0 0 0-2.7 1.1 2 2 0 1 1-3.9 0 1.6 1.6 0 0 0-2.7-1.1 2 2 0 1 1-2.7-2.7A1.6 1.6 0 0 0 3.6 15a2 2 0 1 1 0-3.9 1.6 1.6 0 0 0 1.1-2.7A2 2 0 1 1 7.4 5.7 1.6 1.6 0 0 0 10 4.6a2 2 0 1 1 3.9 0 1.6 1.6 0 0 0 2.7 1.1 2 2 0 1 1 2.7 2.7A1.6 1.6 0 0 0 20.4 11a2 2 0 1 1 0 3.9z"/>',
+    follow: '<circle cx="10" cy="8" r="3"/><path d="M4.2 19c0-2.6 2.6-4.4 5.8-4.4s5.8 1.8 5.8 4.4"/><path d="M18 8.4v4.8M15.6 10.8h4.8"/>',
+    heart: '<path d="M12 19.4S5.6 15.3 5.6 10.9A3.6 3.6 0 0 1 12 8.6a3.6 3.6 0 0 1 6.4 2.3c0 4.4-6.4 8.5-6.4 8.5z"/>',
+    plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+    wallet: '<rect x="3.2" y="6.2" width="17.6" height="12.6" rx="3"/><path d="M3.2 10.2h17.6"/>',
+    key: '<circle cx="8" cy="12" r="3.2"/><path d="M11.2 12H20m-3 0v3m-3-3v2.4"/>',
+    check: '<path d="M4.5 12.5 9 17l10-10.5"/>',
+    info: '<circle cx="12" cy="12" r="8.2"/><path d="M12 11v5.2M12 8.2v.2"/>',
+    refresh: '<path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19.4 4.6v4h-4"/>'
+  };
+
+  var NAV = [
+    { k: 'home', t: 'الرئيسية', i: 'home' },
+    { k: 'accounts', t: 'الحسابات', i: 'users' },
+    { k: 'live', t: 'التنفيذ', i: 'bolt' },
+    { k: 'history', t: 'السجل', i: 'clock' },
+    { k: 'settings', t: 'الإعدادات', i: 'gear' }
+  ];
+
+  var TITLES = {
+    home: ['الرئيسية', ''],
+    accounts: ['الحسابات', ''],
+    live: ['التنفيذ', ''],
+    history: ['السجل والأرباح', ''],
+    settings: ['الإعدادات', ''],
+    start: ['البداية', '']
+  };
+
+  // ---------- bridge ----------
+  function call(method, args) {
+    if (!IS_APP) return Promise.resolve(previewReply(method, args));
+    return new Promise(function (resolve) {
+      var id = 'c' + (++S.seq);
+      S.pending[id] = resolve;
+      try {
+        window.Android.call(id, method, JSON.stringify(args || {}));
+      } catch (e) {
+        delete S.pending[id];
+        resolve({ ok: false });
+      }
+    });
+  }
+
+  window.PRW = {
+    resolve: function (id, data) {
+      var fn = S.pending[id];
+      if (fn) { delete S.pending[id]; fn(data); }
+    },
+    refresh: function () { load(true); }
+  };
+
+  function previewReply(method) {
+    if (method === 'state') return previewState();
+    if (method === 'worker') return previewState().worker;
+    return { ok: false, preview: true };
+  }
+
+  function previewState() {
+    var bars = [];
+    for (var i = 0; i < 7; i++) bars.push({ v: 0, d: ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'][i] });
+    return {
+      key: '', hasKey: false, preview: true,
+      settings: { speed: 'normal', dailyCap: 80, testMode: true, notifications: true },
+      accounts: [],
+      totals: { todayCount: 0, weekCount: 0, totalCount: 0, todayEarn: 0, weekEarn: 0, totalEarn: 0, pending: 0, bars: bars },
+      worker: { running: false, paused: false, note: '', available: null, lastApi: '', current: {}, queue: [] },
+      history: [],
+      today: '', now: Date.now()
+    };
+  }
+
+  var EN = {"الرئيسية": "Home", "الحسابات": "Accounts", "التنفيذ": "Running", "السجل والأرباح": "History & earnings", "السجل": "History", "الإعدادات": "Settings", "معاينة الشكل": "Design preview", "دي معاينة للشكل.": "This is a design preview.", "دي معاينة للشكل": "This is a design preview", "الشاشات فاضية عن قصد، والتنفيذ والأرباح بيشتغلوا جوه التطبيق.": "Screens are empty on purpose. Running and earnings happen inside the app.", "نزّل التطبيق": "Download app", "إغلاق": "Close", "الرصيد": "Balance", "لسه مفيش أرباح": "No earnings yet", "ابدأ التنفيذ": "Start running", "وقّف التنفيذ": "Stop", "حسابات شغالة": "Active accounts", "فعل النهاردة": "Actions today", "مهمة متاحة": "Tasks available", "آخر نشاط": "Recent activity", "مفيش نشاط لسه": "No activity yet", "أول فعل ينفّذه التطبيق هيظهر هنا بوقته وحسابه.": "The first action the app runs shows here with its time and account.", "مفيش حسابات لسه": "No accounts yet", "مفيش حسابات متضافة": "No accounts added", "ضيف حساب إنستجرام، سجّل الدخول مرة واحدة، وبعدها التطبيق يشتغل عليه لوحده.": "Add an Instagram account, sign in once, and the app runs on it by itself.", "ضيف حساب إنستجرام": "Add Instagram account", "كل حساب محتاج تسجيل دخول مرة واحدة بس. لو إنستجرام فصل الجلسة، الحساب يظهر «محتاج دخول» ويقف لحد ما تدخل تاني.": "Each account needs one sign-in. If Instagram ends the session, the account shows \"needs sign-in\" and waits until you sign in again.", "التنفيذ واقف": "Not running", "مش شغال دلوقتي": "Not running right now", "الطابور فاضي": "Queue is empty", "الطابور": "Queue", "الأفعال اللي بتتنفذ بتظهر هنا بالترتيب.": "Actions appear here in order as they run.", "أول ما تبدأ، التطبيق يسحب المهام وينفذها على حساباتك.": "Once you start, the app pulls tasks and runs them on your accounts.", "أرباح الأسبوع": "This week", "مفيش بيانات لسه. أول ما الحساب يشتغل، أرباح الأسبوع هتظهر هنا.": "No data yet. Once an account runs, weekly earnings show here.", "الأفعال": "Actions", "الكل": "All", "متابعة": "Follow", "لايك": "Like", "مفيش أفعال النهاردة": "No actions today", "كل فعل يتنفذ بيتسجل هنا بالمبلغ والحساب والوقت.": "Every action is logged here with its amount, account and time.", "كل فعل اتنفذ وكل مليم دخل": "Every action and every cent earned", "السرعة والحدود والمفتاح": "Speed, limits and key", "سرعة التنفيذ": "Speed", "فاصل 15 ثانية بين كل فعل عشان الحساب ميتقفلش": "15s gap between actions so the account stays safe", "فاصل 30 ثانية بين كل فعل عشان الحساب ميتقفلش": "30s gap between actions so the account stays safe", "فاصل 60 ثانية بين كل فعل عشان الحساب ميتقفلش": "60s gap between actions so the account stays safe", "هادية": "Slow", "عادية": "Normal", "سريعة": "Fast", "الحد اليومي لكل حساب": "Daily limit per account", "مفيش حسابات": "No accounts", "ضيف حساب الأول عشان تحدد حده اليومي.": "Add an account first to set its daily limit.", "عام": "General", "وضع التجربة": "Test mode", "يجرب المهام من غير أفعال حقيقية": "Runs tasks without real actions", "التنبيهات": "Alerts", "قولي لو حساب وقف أو الجلسة خلصت": "Tell me if an account stops or a session ends", "مفتاح pr.social": "pr.social key", "مش متسجل": "Not saved", "متسجل على الجهاز": "Saved on this device", "تغيير": "Change", "زامن الحسابات": "Sync accounts", "يقرأ الحسابات والحدود من pr.social": "Reads accounts and limits from pr.social", "الآن": "Now", "مسح السجل": "Clear history", "يمسح الأفعال المسجلة على الجهاز": "Deletes actions saved on this device", "مسح": "Clear", "واقف": "Stopped", "شغال": "Running", "متوقف مؤقتاً": "Paused", "المظهر": "Appearance", "الوضع": "Theme", "فاتح أو غامق": "Light or dark", "غامق": "Dark", "فاتح": "Light", "لون التطبيق": "Accent color", "اختار اللون اللي يريحك": "Pick the color you like", "الخلفية": "Background", "شكل خلفية الشاشات": "Screen background", "اللغة": "Language", "لغة واجهة التطبيق": "App language", "العربية": "Arabic", "تدرّج": "Gradient", "بسيط": "Plain", "نقاط": "Dots", "شبكة": "Grid", "محتاج دخول": "Needs sign-in", "متصل": "Connected", "مباشر": "Live", "متوقف": "Stopped", "بينفذ دلوقتي": "Running now", "جاهز يبدأ": "Ready", "مستني مهام": "Waiting for tasks", "الحساب شغال": "Account running", "الحساب موقوف": "Account stopped", "التطبيق شغال بس مفيش مهام متاحة دلوقتي.": "The app is running but no tasks are available right now.", "ملخص شغلك النهاردة": "Your day at a glance", "شغال على حساب واحد دلوقتي": "Working on one account right now", "سجّل الدخول من جديد": "Sign in again", "وقّف الحساب": "Stop account", "شغّل الحساب": "Start account", "امسح الحساب من الجهاز": "Remove account from device", "تسجيل الدخول من جديد": "Sign in again", "الجلسة خلصت": "Session ended", "الجلسة خلصت، سجّل الدخول تاني": "Session ended, sign in again", "المفتاح شغال": "Key works", "المفتاح مش راضي يشتغل": "Key is not working", "حط المفتاح الأول": "Add the key first", "بنتأكد من المفتاح…": "Checking the key…", "بزامن الحسابات…": "Syncing accounts…", "مش قادر أزامن": "Could not sync", "اتزامنت": "Synced", "بدأ التنفيذ": "Running started", "السجل اتمسح": "History cleared", "المفتاح اتلصق": "Key pasted", "مفيش حاجة في الكليبورد": "Nothing in the clipboard", "سجّل الدخول في إنستجرام": "Sign in to Instagram", "لصق": "Paste", "تحقق وابدأ": "Verify and start", "البداية": "Start", "الصق مفتاح pr.social، والتطبيق يجيب مهامك ويشتغل عليها بحساباتك.": "Paste your pr.social key and the app fetches your tasks and runs them on your accounts.", "المفتاح بيتوصل التطبيق بـ pr.social": "The key connects the app to pr.social", "المفتاح بيتحفظ على جهازك ومش بيتبعت لحد": "The key stays on your device and is never sent anywhere", "ابدأ من مفتاحك": "Start with your key", "باقي": "left", "ساعة": "h", "دقيقة": "min", "ثانية": "s", "فشل": "Failed", "جاري": "Loading", "قبل": "ago", "المظهر والألوان": "Appearance", "الوضع واللون والخلفية واللغة": "Theme, color, background and language"};
+  var ENK = Object.keys(EN).sort(function (a, b) { return b.length - a.length; });
+  function tr(s) {
+    if (P.lang !== 'en' || !s) return s;
+    for (var i = 0; i < ENK.length; i++) { if (s.indexOf(ENK[i]) >= 0) s = s.split(ENK[i]).join(EN[ENK[i]]); }
+    return s;
+  }
+  function translateDom() {
+    if (P.lang !== 'en') return;
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), nodes = [], n;
+    while ((n = w.nextNode())) nodes.push(n);
+    nodes.forEach(function (node) {
+      var v = node.nodeValue;
+      if (v && /[\u0600-\u06FF]/.test(v)) node.nodeValue = tr(v);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[aria-label],[title],[placeholder]'), function (el) {
+      ['aria-label', 'title', 'placeholder'].forEach(function (a) {
+        var v = el.getAttribute(a);
+        if (v && /[\u0600-\u06FF]/.test(v)) el.setAttribute(a, tr(v));
+      });
+    });
+  }
+
+  // ---------- helpers ----------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function ic(name) { return '<svg class="icon" viewBox="0 0 24 24">' + (I[name] || '') + '</svg>'; }
+  function money(v) { return '$' + (Math.round((Number(v) || 0) * 100) / 100).toFixed(2); }
+  function hasMoney(v) { return Number(v) > 0; }
+  function ago(ts) {
+    if (!ts) return '';
+    var d = Date.now() - ts;
+    if (d < 60000) return 'قبل ' + Math.max(1, Math.round(d / 1000)) + ' ثانية';
+    if (d < 3600000) return 'قبل ' + Math.round(d / 60000) + ' دقيقة';
+    if (d < 86400000) return 'قبل ' + Math.round(d / 3600000) + ' ساعة';
+    return 'قبل ' + Math.round(d / 86400000) + ' يوم';
+  }
+  function hhmm(ts) {
+    try { return new Date(ts).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+  function actLabel(a) { return a === 'like' ? 'لايك' : 'متابعة'; }
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove('on'); }, 2600);
+  }
+  function st() { return S.state || previewState(); }
+  function accounts() { return st().accounts || []; }
+  function totals() { return st().totals || {}; }
+  function worker() { return st().worker || {}; }
+  function settings() { return st().settings || {}; }
+  function connected() { return accounts().filter(function (a) { return a.status === 'connected'; }).length; }
+
+  function empty(iconName, title, desc, action) {
+    return '<div class="empty"><div class="ic">' + ic(iconName) + '</div>' +
+      '<div class="t">' + esc(title) + '</div>' +
+      '<div class="d">' + esc(desc) + '</div>' +
+      (action ? action : '') + '</div>';
+  }
+
+  function previewNote() {
+    if (!IS_APP) {
+      return '<div class="note"><span class="ni">' + ic('info') + '</span>' +
+        '<div><b>دي معاينة للشكل.</b> الشاشات فاضية عن قصد، والتنفيذ والأرباح بيشتغلوا جوه التطبيق.</div></div>';
+    }
+    return '';
+  }
+
+  var BGNAME = { glow: 'تدرّج', plain: 'بسيط', dots: 'نقاط', grid: 'شبكة' };
+
+  function appearanceHTML() {
+    return '<div class="ahead"><div class="atitle">المظهر والألوان</div>' +
+        '<button class="ax" data-act="menu:close" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+      '<div class="arow"><div class="alab">الوضع</div>' +
+        '<div class="seg">' +
+          '<button data-act="theme:dark" class="' + (P.theme === 'dark' ? 'on' : '') + '">غامق</button>' +
+          '<button data-act="theme:light" class="' + (P.theme === 'light' ? 'on' : '') + '">فاتح</button>' +
+        '</div></div>' +
+      '<div class="arow"><div class="alab">لون التطبيق</div></div>' +
+      '<div class="swatches">' + Object.keys(ACCENTS).map(function (k) {
+        return '<button class="sw ' + (P.accent === k ? 'on' : '') + '" data-act="accent:' + k + '" aria-label="لون ' + k + '" style="background:' + ACCENTS[k][0] + '"></button>';
+      }).join('') + '</div>' +
+      '<div class="arow"><div class="alab">الخلفية</div></div>' +
+      '<div class="bgs">' + BG.map(function (k) {
+        return '<button class="bgt ' + (P.bg === k ? 'on' : '') + '" data-act="bg:' + k + '"><i class="p-' + k + '"></i><span>' + BGNAME[k] + '</span></button>';
+      }).join('') + '</div>' +
+      '<div class="adiv"></div>' +
+      '<div class="arow"><div class="alab">اللغة</div>' +
+        '<div class="seg">' +
+          '<button data-act="lang:ar" class="' + (P.lang === 'ar' ? 'on' : '') + '">العربية</button>' +
+          '<button data-act="lang:en" class="' + (P.lang === 'en' ? 'on' : '') + '">English</button>' +
+        '</div></div>';
+  }
+
+  function menuEl() { return document.getElementById('appearanceMenu'); }
+  function menuOpen() { var m = menuEl(); return !!m && m.classList.contains('on'); }
+
+  function positionMenu(trigger) {
+    var m = menuEl(), b = document.getElementById('appearanceBtn') || trigger;
+    var w = Math.min(344, window.innerWidth - 24);
+    var r = (b || trigger).getBoundingClientRect();
+    var top = r.bottom + 8;
+    var left = document.documentElement.getAttribute('dir') === 'ltr' ? r.right - w : r.right - w;
+    if (left < 12) left = r.left;
+    left = Math.max(12, Math.min(left, window.innerWidth - w - 12));
+    if (top + 430 > window.innerHeight) top = Math.max(12, window.innerHeight - 440);
+    m.style.width = w + 'px';
+    m.style.top = top + 'px';
+    m.style.left = left + 'px';
+  }
+
+  function renderAppearance() {
+    var m = menuEl();
+    if (!m) return;
+    m.innerHTML = appearanceHTML();
+    translateDom();
+  }
+
+  function setAppearance(open, trigger) {
+    var m = menuEl(), b = document.getElementById('appearanceBtn');
+    if (!m) return;
+    if (open) {
+      renderAppearance();
+      positionMenu(trigger || b);
+      m.classList.add('on');
+      if (b) b.setAttribute('aria-expanded', 'true');
+    } else {
+      m.classList.remove('on');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function afterPref() {
+    applyPrefs();
+    render();
+    if (menuOpen()) { renderAppearance(); positionMenu(null); }
+  }
+
+  // ---------- screens ----------
+  function screenHome() {
+    var t = totals(), w = worker(), list = accounts(), recent = (st().history || []).slice(0, 3);
+    var running = !!w.running;
+    var html = previewNote();
+
+    html += '<div class="card hero balance">' +
+      '<div class="lab">الرصيد</div>' +
+      '<div class="amount num">' + (hasMoney(t.totalEarn) ? money(t.totalEarn) : '<span class="dash">—</span>') + '</div>' +
+      '<div class="sub" style="font-size:12.5px">' +
+        (hasMoney(t.todayEarn) ? 'النهاردة ' + money(t.todayEarn) : 'لسه مفيش أرباح') +
+      '</div>' +
+      '<div class="foot">' +
+        (running
+          ? '<button class="btn ghost" data-act="stop">' + ic('bolt') + ' وقّف التنفيذ</button>'
+          : '<button class="btn" data-act="start">' + ic('bolt') + ' ابدأ التنفيذ</button>') +
+        '<button class="btn ghost" data-act="go:history">السجل</button>' +
+      '</div>' +
+    '</div>';
+
+    html += '<div class="stats">' +
+      '<div class="stat"><div class="v num">' + connected() + '/' + list.length + '</div><div class="k">حسابات شغالة</div></div>' +
+      '<div class="stat"><div class="v num">' + (t.todayCount || 0) + '</div><div class="k">فعل النهاردة</div></div>' +
+      '<div class="stat"><div class="v num">' + (w.available == null ? '—' : w.available) + '</div><div class="k">مهمة متاحة</div></div>' +
+    '</div>';
+
+    html += '<div class="section"><div class="h2">آخر نشاط</div>' +
+      (recent.length ? '<button class="btn quiet sm" data-act="go:history">الكل</button>' : '') + '</div>';
+
+    if (!recent.length) {
+      html += '<div class="rows">' + empty('clock', 'مفيش نشاط لسه', 'أول فعل ينفّذه التطبيق هيظهر هنا بوقته وحسابه.') + '</div>';
+    } else {
+      html += '<div class="rows">' + recent.map(rowHtml).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function rowHtml(h) {
+    var like = h.act === 'like';
+    var ok = h.st === 'ok' || h.st === 'on_check';
+    var meta = '@' + esc(h.acc || '') + ' · <span class="ltr">' + hhmm(h.t) + '</span>';
+    if (h.st === 'on_check') meta += ' · لسه بتتأكد';
+    if (h.st === 'test') meta += ' · تجربة';
+    if (h.st === 'err') meta += ' · ' + esc(h.err || 'فشل');
+    return '<div class="row">' +
+      '<div class="ico">' + ic(like ? 'heart' : 'follow') + '</div>' +
+      '<div class="body"><div class="t1">' + actLabel(h.act) + ' <span class="ltr">' + esc(h.target || '') + '</span></div>' +
+      '<div class="t2">' + meta + '</div></div>' +
+      '<div class="amt ' + (ok ? '' : 'off') + '">' + (h.st === 'test' ? 'تجربة' : (ok ? '+' + money(h.reward) : '—')) + '</div>' +
+    '</div>';
+  }
+
+  function screenAccounts() {
+    var list = accounts();
+    var html = previewNote();
+
+    if (!list.length) {
+      html += '<div class="card">' + empty('users', 'مفيش حسابات لسه',
+        'ضيف حساب إنستجرام، سجّل الدخول مرة واحدة، وبعدها التطبيق يشتغل عليه لوحده.',
+        '<button class="btn" data-act="add">' + ic('plus') + ' ضيف حساب إنستجرام</button>') + '</div>';
+      html += '<div class="card plain" style="margin-top:14px">' +
+        '<div class="sub">كل حساب محتاج تسجيل دخول مرة واحدة بس. لو إنستجرام فصل الجلسة، الحساب يظهر «محتاج دخول» ويقف لحد ما تدخل تاني.</div></div>';
+      return html;
+    }
+
+    html += '<div class="section"><div class="h2">' + list.length + ' حسابات · ' + connected() + ' شغالين</div>' +
+      '<button class="btn quiet sm" data-act="add">' + ic('plus') + ' ضيف</button></div>';
+
+    list.forEach(function (a) {
+      var cap = a.cap || settings().dailyCap || 80;
+      var used = a.todayCount || 0;
+      var pct = Math.min(100, Math.round(used * 100 / Math.max(1, cap)));
+      var tag = a.status === 'connected' ? '<span class="tag ok">متصل</span>'
+        : (a.status === 'needs_login' ? '<span class="tag warn">محتاج دخول</span>' : '<span class="tag">متوقف</span>');
+      var meta = a.status === 'needs_login' ? 'الجلسة خلصت، سجّل الدخول تاني'
+        : (a.status === 'stopped' ? (a.lastError || 'موقوف من عندك')
+          : (a.lastActionAt ? 'آخر فعل ' + ago(a.lastActionAt) : 'جاهز يبدأ'));
+
+      html += '<div class="card acc" data-act="menu" data-user="' + esc(a.username) + '">' +
+        '<div class="top">' +
+          '<div class="avatar"><span>' + esc((a.username || '?').charAt(0).toUpperCase()) + '</span></div>' +
+          '<div class="who"><div class="name">@' + esc(a.username) + '</div><div class="meta">' + esc(meta) + '</div></div>' +
+          tag +
+        '</div>' +
+        '<div class="progress"><span class="n">' + used + ' / ' + cap + '</span><div class="bar"><i style="width:' + pct + '%"></i></div></div>' +
+      '</div>';
+    });
+    return html;
+  }
+
+  function screenLive() {
+    var w = worker(), cur = w.current || {}, q = w.queue || [], running = !!w.running;
+    var html = previewNote();
+
+    html += '<div class="card hero">';
+    if (running && cur.account) {
+      html += '<div class="top" style="display:flex;align-items:center;gap:12px">' +
+        '<div class="avatar"><span>' + esc((cur.account || '?').charAt(0).toUpperCase()) + '</span></div>' +
+        '<div style="flex:1"><div class="name">@' + esc(cur.account) + '</div><div class="meta">بينفذ دلوقتي</div></div>' +
+        '<span class="tag ok">مباشر</span></div>' +
+        '<div style="margin:18px 0 10px;font-size:15px;font-weight:800">' + actLabel(cur.action) + ' <span class="ltr">' + esc(cur.target || '') + '</span></div>' +
+        '<div class="progress" style="margin-top:0"><span class="n">' + (cur.progress || 0) + '%</span><div class="bar"><i style="width:' + (cur.progress || 0) + '%"></i></div></div>' +
+        '<div class="tiny" style="margin-top:10px">باقي ' + (cur.nextIn || 0) + ' ثانية للفعل اللي بعده</div>';
+    } else {
+      html += empty('bolt', running ? 'مستني مهام' : 'التنفيذ واقف',
+        running ? 'التطبيق شغال بس مفيش مهام متاحة دلوقتي.' : 'أول ما تبدأ، التطبيق يسحب المهام وينفذها على حساباتك.',
+        running ? '' : '<button class="btn" data-act="start">' + ic('bolt') + ' ابدأ التنفيذ</button>');
+    }
+    html += '</div>';
+
+    html += '<div class="section"><div class="h2">الطابور</div></div>';
+    if (!q.length) {
+      html += '<div class="rows">' + empty('clock', 'الطابور فاضي', 'الأفعال اللي بتتنفذ بتظهر هنا بالترتيب.') + '</div>';
+    } else {
+      html += '<div class="rows">' + q.map(function (item) {
+        var tag = item.state === 'تم' ? 'ok' : (item.state === 'جاري' ? 'warn' : '');
+        return '<div class="row"><div class="ico">' + ic(item.action === 'like' ? 'heart' : 'follow') + '</div>' +
+          '<div class="body"><div class="t1">' + actLabel(item.action) + ' <span class="ltr">' + esc(item.target || '') + '</span></div>' +
+          '<div class="t2">@' + esc(item.account || '') + '</div></div>' +
+          '<span class="tag ' + tag + '">' + esc(item.state) + '</span></div>';
+      }).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function screenHistory() {
+    var t = totals(), bars = t.bars || [];
+    var items = (st().history || []).filter(function (h) { return S.filter === 'all' || h.act === S.filter; });
+    var max = 0.0001;
+    bars.forEach(function (b) { if (b.v > max) max = b.v; });
+    var best = -1;
+    bars.forEach(function (b, i) { if (b.v > 0 && (best < 0 || b.v > bars[best].v)) best = i; });
+
+    var html = previewNote();
+
+    html += '<div class="card hero">' +
+      '<div class="lab" style="font-size:12.5px;color:var(--muted)">أرباح الأسبوع</div>' +
+      '<div class="amount num" style="font-size:38px;font-weight:900;letter-spacing:-1.2px;margin-top:6px">' +
+        (hasMoney(t.weekEarn) ? money(t.weekEarn) : '<span class="dash">—</span>') + '</div>' +
+      (hasMoney(t.weekEarn)
+        ? '<div class="chart">' + bars.map(function (b, i) {
+            var h = Math.max(4, Math.round((b.v / max) * 80));
+            return '<div class="b ' + (i === best ? 'on' : '') + '"><i style="height:' + h + 'px"></i><span>' + esc(b.d) + '</span></div>';
+          }).join('') + '</div>'
+        : '<div class="sub" style="margin-top:12px;font-size:12.5px">مفيش بيانات لسه. أول ما الحساب يشتغل، أرباح الأسبوع هتظهر هنا.</div>') +
+    '</div>';
+
+    html += '<div class="section"><div class="h2">الأفعال</div>' +
+      '<div class="filters">' +
+        '<button data-act="filter:all" class="' + (S.filter === 'all' ? 'on' : '') + '">الكل</button>' +
+        '<button data-act="filter:follow" class="' + (S.filter === 'follow' ? 'on' : '') + '">متابعة</button>' +
+        '<button data-act="filter:like" class="' + (S.filter === 'like' ? 'on' : '') + '">لايك</button>' +
+      '</div></div>';
+
+    if (!items.length) {
+      html += '<div class="rows">' + empty('clock', 'مفيش أفعال النهاردة', 'كل فعل يتنفذ بيتسجل هنا بالمبلغ والحساب والوقت.') + '</div>';
+    } else {
+      html += '<div class="rows">' + items.map(rowHtml).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function screenSettings() {
+    var s = settings(), list = accounts();
+    var speed = s.speed || 'normal';
+    var html = previewNote();
+
+    html += '<div class="section"><div class="h2">المظهر</div></div>' +
+      '<div class="card" style="padding:0">' +
+        '<div class="setrow" data-act="menu:open"><div><div class="t">المظهر والألوان</div>' +
+          '<div class="d">الوضع واللون والخلفية واللغة</div></div><span class="tiny">تغيير</span></div>' +
+      '</div>';
+    html += '<div class="card" style="padding:0">' +
+      '<div class="setrow"><div><div class="t">سرعة التنفيذ</div><div class="d">فاصل ' + delayHint(speed) + ' بين كل فعل عشان الحساب ميتقفلش</div></div></div>' +
+      '<div class="setrow" style="padding-top:0"><div class="seg" style="width:100%">' +
+        '<button data-act="speed:calm" class="' + (speed === 'calm' ? 'on' : '') + '">هادية</button>' +
+        '<button data-act="speed:normal" class="' + (speed === 'normal' ? 'on' : '') + '">عادية</button>' +
+        '<button data-act="speed:fast" class="' + (speed === 'fast' ? 'on' : '') + '">سريعة</button>' +
+      '</div></div>' +
+    '</div>';
+
+    html += '<div class="section"><div class="h2">الحد اليومي لكل حساب</div></div>';
+    if (!list.length) {
+      html += '<div class="card">' + empty('users', 'مفيش حسابات', 'ضيف حساب الأول عشان تحدد حده اليومي.') + '</div>';
+    } else {
+      html += '<div class="card" style="padding:0">' + list.map(function (a) {
+        var cap = a.cap || s.dailyCap || 80;
+        return '<div class="setrow"><div><div class="t">@' + esc(a.username) + '</div>' +
+          '<div class="d">فعل النهاردة: ' + (a.todayCount || 0) + '</div></div>' +
+          '<div class="stepper"><button data-act="cap:-" data-user="' + esc(a.username) + '">−</button>' +
+          '<b>' + cap + '</b><button data-act="cap:+" data-user="' + esc(a.username) + '">+</button></div></div>';
+      }).join('') + '</div>';
+    }
+
+    html += '<div class="section"><div class="h2">عام</div></div>' +
+      '<div class="card" style="padding:0">' +
+        '<div class="setrow"><div><div class="t">وضع التجربة</div><div class="d">يجرب المهام من غير أفعال حقيقية</div></div>' +
+          '<div class="switch ' + (s.testMode !== false ? 'on' : '') + '" data-act="toggle:testMode"><i></i></div></div>' +
+        '<div class="setrow"><div><div class="t">التنبيهات</div><div class="d">قولي لو حساب وقف أو الجلسة خلصت</div></div>' +
+          '<div class="switch ' + (s.notifications !== false ? 'on' : '') + '" data-act="toggle:notifications"><i></i></div></div>' +
+        '<div class="setrow" data-act="changeKey"><div><div class="t">مفتاح pr.social</div>' +
+          '<div class="d">' + (st().hasKey ? 'متسجل على الجهاز' : 'مش متسجل') + '</div></div>' +
+          '<span class="tiny">تغيير</span></div>' +
+        '<div class="setrow" data-act="sync"><div><div class="t">زامن الحسابات</div>' +
+          '<div class="d">يقرأ الحسابات والحدود من pr.social</div></div><span class="tiny">الآن</span></div>' +
+        '<div class="setrow" data-act="clearHistory"><div><div class="t">مسح السجل</div>' +
+          '<div class="d">يمسح الأفعال المسجلة على الجهاز</div></div><span class="tiny">مسح</span></div>' +
+      '</div>';
+    return html;
+  }
+
+  function screenStart() {
+    return '<div class="keywrap">' +
+      '<div class="mark"><svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg></div>' +
+      '<h2>ابدأ من مفتاحك</h2>' +
+      '<p class="sub">الصق مفتاح pr.social، والتطبيق يجيب مهامك ويشتغل عليها بحساباتك.</p>' +
+      '<div class="card">' +
+        '<div class="lab" style="font-size:12.5px;color:var(--muted);margin-bottom:9px">مفتاح pr.social</div>' +
+        '<div class="field">' +
+          '<input id="keyInput" type="text" dir="ltr" placeholder="prsa_..." autocomplete="off" spellcheck="false" value="' + esc(st().key || '') + '">' +
+          '<button class="paste" data-act="paste">لصق</button>' +
+        '</div>' +
+        '<div class="assure"><svg viewBox="0 0 24 24"><path d="M4.5 12.5 9 17l10-10.5"/></svg> المفتاح بيتحفظ على جهازك ومش بيتبعت لحد</div>' +
+      '</div>' +
+      '<button class="btn block" data-act="verify" style="margin-top:14px">تحقق وابدأ</button>' +
+    '</div>';
+  }
+
+  function delayHint(speed) {
+    var base = 15;
+    if (speed === 'calm') base = 30;
+    if (speed === 'fast') base = 9;
+    return base + ' ثانية';
+  }
+
+  // ---------- shell ----------
+  function renderNav() {
+    document.getElementById('nav').innerHTML = NAV.map(function (n) {
+      return '<a href="#" data-act="go:' + n.k + '" class="' + (S.route === n.k ? 'on' : '') + '">' +
+        ic(n.i) + '<span>' + n.t + '</span></a>';
+    }).join('');
+  }
+
+  function renderHead() {
+    var w = worker();
+    var title = (TITLES[S.route] || TITLES.home)[0];
+    var sub = '';
+    var pill = null;
+
+    if (S.route === 'home') {
+      sub = IS_APP ? 'ملخص شغلك النهاردة' : 'معاينة الشكل';
+      pill = w.running ? { cls: 'ok', text: w.paused ? 'متوقف مؤقتاً' : 'شغال' } : { cls: '', text: 'واقف' };
+    } else if (S.route === 'accounts') {
+      sub = accounts().length ? accounts().length + ' حسابات · ' + connected() + ' شغالين' : 'مفيش حسابات متضافة';
+      if (accounts().length) pill = { cls: 'ok', text: connected() + ' شغال' };
+    } else if (S.route === 'live') {
+      sub = w.running ? 'شغال على حساب واحد دلوقتي' : 'مش شغال دلوقتي';
+      pill = w.running ? { cls: 'ok', text: w.paused ? 'متوقف مؤقتاً' : 'شغال' } : { cls: '', text: 'واقف' };
+    } else if (S.route === 'history') {
+      sub = 'كل فعل اتنفذ وكل مليم دخل';
+    } else if (S.route === 'settings') {
+      sub = 'السرعة والحدود والمفتاح';
+    } else if (S.route === 'start') {
+      sub = 'المفتاح بيوصل التطبيق بـ pr.social';
+    }
+
+    document.getElementById('pageTitle').textContent = title;
+    document.getElementById('pageSub').textContent = sub;
+    var p = document.getElementById('pagePill');
+    if (pill) {
+      p.className = 'pill show ' + (pill.cls || '');
+      p.innerHTML = '<span class="dot"></span>' + esc(pill.text);
+    } else {
+      p.className = 'pill';
+      p.innerHTML = '';
+    }
+  }
+
+  function render() {
+    if (!S.route) S.route = IS_APP ? 'home' : 'home';
+    var fn = { home: screenHome, accounts: screenAccounts, live: screenLive, history: screenHistory, settings: screenSettings, start: screenStart }[S.route] || screenHome;
+    document.getElementById('view').innerHTML = fn();
+    renderNav();
+    renderHead();
+    translateDom();
+  }
+
+  function openDrawer(open) {
+    document.getElementById('sidebar').classList.toggle('open', open);
+    document.getElementById('scrim').classList.toggle('on', open);
+  }
+
+  // ---------- data ----------
+  function load(keepRoute) {
+    return call('state').then(function (res) {
+      if (!res || res.ok === false) return;
+      S.state = res;
+      if (IS_APP && !res.hasKey) S.route = 'start';
+      else if (!S.route) S.route = 'home';
+      if (keepRoute === undefined) keepRoute = true;
+      render();
+    });
+  }
+
+  function patch() {
+    if (!S.state) return;
+    call('worker').then(function (w) {
+      if (!w || w.ok === false) return;
+      S.state.worker = w;
+      if (S.route === 'home' || S.route === 'live') { render(); }
+    });
+  }
+
+  // ---------- events ----------
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!el) return;
+    if (el.tagName === 'A') e.preventDefault();
+    var act = el.getAttribute('data-act');
+    var user = el.getAttribute('data-user');
+
+    if (act.indexOf('go:') === 0) {
+      S.route = act.slice(3);
+      try { localStorage.setItem('prw.route', S.route); } catch (err) {}
+      openDrawer(false);
+      setAppearance(false);
+      render();
+      if (S.route === 'history') load(true);
+      return;
+    }
+    if (act === 'menu:open') {
+      var inDrawer = !!el.closest('.sidebar');
+      if (inDrawer) openDrawer(false);
+      setAppearance(!menuOpen(), inDrawer ? null : el);
+      return;
+    }
+    if (act === 'menu:close') { setAppearance(false); return; }
+    if (act.indexOf('theme:') === 0) { P.theme = act.slice(6); savePrefs(); afterPref(); return; }
+    if (act.indexOf('accent:') === 0) { P.accent = act.slice(7); savePrefs(); afterPref(); return; }
+    if (act.indexOf('bg:') === 0) { P.bg = act.slice(3); savePrefs(); afterPref(); return; }
+    if (act.indexOf('lang:') === 0) { P.lang = act.slice(5); savePrefs(); afterPref(); return; }
+    if (act === 'start' || act === 'stop' || act === 'pause' || act === 'add' || act === 'login' ||
+        act === 'paste' || act === 'verify' || act === 'sync' || act === 'clearHistory' ||
+        act === 'changeKey' || act.indexOf('speed:') === 0 || act.indexOf('toggle:') === 0 ||
+        act.indexOf('cap:') === 0) {
+      if (!IS_APP) { toast('دي معاينة للشكل بس — التنفيذ جوه التطبيق'); return; }
+    }
+
+    if (act === 'start') { call('start').then(function () { toast('بدأ التنفيذ'); load(true); }); return; }
+    if (act === 'stop') { call('stop').then(function () { toast('وقّف التنفيذ'); load(true); }); return; }
+    if (act === 'pause') { call('pause', { paused: !worker().paused }).then(function () { load(true); }); return; }
+    if (act === 'add') { call('addAccount').then(function () { toast('سجّل الدخول في إنستجرام'); }); return; }
+    if (act === 'login') { call('relogin', { username: user }).then(function () { toast('سجّل الدخول من جديد'); }); return; }
+    if (act === 'paste') {
+      call('paste').then(function (r) {
+        if (r && r.ok && r.text) { var i = document.getElementById('keyInput'); if (i) i.value = r.text; toast('المفتاح اتلصق'); }
+        else toast('مفيش حاجة في الكليبورد');
+      });
+      return;
+    }
+    if (act === 'verify') {
+      var inp = document.getElementById('keyInput');
+      var key = inp ? inp.value.trim() : '';
+      if (!key) { toast('حط المفتاح الأول'); return; }
+      toast('بنتأكد من المفتاح…');
+      call('verifyKey', { key: key }).then(function (r) {
+        if (r && r.ok) {
+          S.state = r.state; S.route = accounts().length ? 'home' : 'accounts'; render();
+          toast('المفتاح شغال');
+        } else toast((r && r.message) || 'المفتاح مش راضي يشتغل');
+      });
+      return;
+    }
+    if (act === 'changeKey') { S.route = 'start'; openDrawer(false); render(); return; }
+    if (act === 'sync') {
+      toast('بزامن الحسابات…');
+      call('syncAccounts').then(function (res) { if (res && res.accounts) { S.state = res; render(); toast('اتزامنت'); } else toast('مش قادر أزامن'); });
+      return;
+    }
+    if (act === 'clearHistory') { call('clearHistory').then(function () { load(true); toast('السجل اتمسح'); }); return; }
+    if (act.indexOf('speed:') === 0) { call('setSetting', { key: 'speed', value: act.slice(6) }).then(function () { load(true); }); return; }
+    if (act.indexOf('toggle:') === 0) {
+      var k = act.slice(7);
+      call('setSetting', { key: k, value: !(settings()[k] !== false) }).then(function () { load(true); });
+      return;
+    }
+    if (act.indexOf('filter:') === 0) { S.filter = act.slice(7); render(); return; }
+    if (act.indexOf('cap:') === 0) {
+      var acc = accounts().filter(function (a) { return a.username === user; })[0];
+      if (!acc) return;
+      var cap = acc.cap || settings().dailyCap || 80;
+      cap = act.slice(4) === '+' ? Math.min(500, cap + 10) : Math.max(10, cap - 10);
+      call('setCap', { username: user, cap: cap }).then(function (res) { if (res && res.accounts) { S.state = res; render(); } });
+      return;
+    }
+    if (act === 'menu') { openMenu(user); return; }
+  });
+
+  document.getElementById('drawerOpen').addEventListener('click', function () { openDrawer(true); });
+  document.getElementById('drawerClose').addEventListener('click', function () { openDrawer(false); });
+  document.getElementById('scrim').addEventListener('click', function () { openDrawer(false); });
+
+  document.getElementById('sheetClose').addEventListener('click', function () {
+    document.getElementById('sheet').classList.remove('on');
+  });
+  document.getElementById('sheet').addEventListener('click', function (e) {
+    if (e.target.id === 'sheet') e.currentTarget.classList.remove('on');
+  });
+
+  function openMenu(username) {
+    var acc = accounts().filter(function (a) { return a.username === username; })[0];
+    if (!acc) return;
+    var stopped = acc.status === 'stopped';
+    var body = document.getElementById('sheetBody');
+    body.innerHTML = '<h3>@' + esc(username) + '</h3>' +
+      '<p class="sub" style="font-size:12.5px">' + esc(acc.status === 'needs_login' ? 'الجلسة خلصت' : (stopped ? 'الحساب موقوف' : 'الحساب شغال')) + '</p>' +
+      '<button class="btn ghost block" data-sheet="login">تسجيل الدخول من جديد</button>' +
+      '<button class="btn ghost block" data-sheet="toggle">' + (stopped ? 'شغّل الحساب' : 'وقّف الحساب') + '</button>' +
+      '<button class="btn quiet block" data-sheet="del">امسح الحساب من الجهاز</button>';
+    document.getElementById('sheet').classList.add('on');
+    body.querySelectorAll('[data-sheet]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var a = b.getAttribute('data-sheet');
+        document.getElementById('sheet').classList.remove('on');
+        if (a === 'login') { call('relogin', { username: username }); return; }
+        if (a === 'toggle') {
+          call('setAccountStatus', { username: username, status: stopped ? 'connected' : 'stopped' })
+            .then(function (res) { if (res && res.accounts) { S.state = res; render(); } });
+          return;
+        }
+        call('removeAccount', { username: username })
+          .then(function (res) { if (res && res.accounts) { S.state = res; render(); } });
+      });
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var m = menuEl();
+    if (!m || !m.classList.contains('on')) return;
+    if (m.contains(e.target)) return;
+    if (e.target.closest && e.target.closest('[data-act="menu:open"]')) return;
+    setAppearance(false);
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setAppearance(false); });
+  window.addEventListener('resize', function () { if (menuOpen()) positionMenu(null); });
+
+  // ---------- boot ----------
+  try { S.route = localStorage.getItem('prw.route') || null; } catch (e) { S.route = null; }
+  var qs = (location.search.match(/[?&]route=([a-z]+)/) || [])[1];
+  if (qs) S.route = qs;
+
+  loadPrefs();
+  applyPrefs();
+
+  var dl = document.getElementById('dlApk');
+  if (!IS_APP && dl) dl.hidden = false;
+
+  load(false).then(function () {
+    render();
+    if (/[?&]menu=1/.test(location.search)) setAppearance(true);
+    setInterval(function () {
+      if (S.route === 'home' || S.route === 'live') patch();
+    }, 2500);
+  });
+})();
