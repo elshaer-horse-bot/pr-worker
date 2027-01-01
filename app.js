@@ -208,6 +208,7 @@
     if (!d.settings.workMins) d.settings.workMins = 10;
     if (!d.settings.restMins) d.settings.restMins = 20;
     if (d.settings.accepted === undefined) d.settings.accepted = false;
+    if (d.settings.autoRotate === undefined) d.settings.autoRotate = false;
     if (d.settings.testMode === undefined) d.settings.testMode = true;
     if (d.settings.notifications === undefined) d.settings.notifications = true;
     if (!d.history) d.history = [];
@@ -292,7 +293,9 @@
       for (var i = 0; i < list.length; i++) if (list[i].username === act.username) cur = list[i];
       if (cur && now < act.until) return cur;
       if (cur) {
-        cur.restUntil = now + (cur.restMins || s.settings.restMins || 20) * 60000;
+        var rm = cur.restMins || s.settings.restMins || 20;
+        if (s.settings.autoRotate) rm = 5 + Math.floor(Math.random() * 11);
+        cur.restUntil = now + rm * 60000;
         cur.restMinsUsed = true;
       }
     }
@@ -301,7 +304,9 @@
       var a = list[idx];
       if (!a.restUntil || a.restUntil <= now) {
         s.run.rot = idx;
-        s.run.active = { username: a.username, until: now + (a.workMins || s.settings.workMins || 10) * 60000 };
+        var wm = a.workMins || s.settings.workMins || 10;
+        if (s.settings.autoRotate) wm = 3 + Math.floor(Math.random() * 6);
+        s.run.active = { username: a.username, until: now + wm * 60000 };
         return a;
       }
     }
@@ -547,7 +552,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012418';
+  var PAGE_BUILD = '202701012422';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -886,6 +891,8 @@
         '<button data-act="lim:hourly:-">−</button><b>' + hCap + '</b><button data-act="lim:hourly:+">+</button></span></div>' +
       '<div class="arw"><span class="arw-t">مهام في اليوم</span><span class="stepper">' +
         '<button data-act="lim:daily:-">−</button><b>' + dCap + '</b><button data-act="lim:daily:+">+</button></span></div>' +
+      '<button class="arw" data-act="toggle:autoRotate"><span class="arw-t">توزيع تلقائي</span>' +
+        '<span class="arw-v">' + (s.autoRotate ? 'شغال — بيغيّر بين الحسابات لوحده' : 'مقفول — انت اللي تحدد') + '</span>' + chev + '</button>' +
       '<div class="arw"><span class="arw-t">مدة شغل الحساب (دقيقة)</span><span class="stepper">' +
         '<button data-act="lim:work:-">−</button><b>' + (s.workMins || 10) + '</b><button data-act="lim:work:+">+</button></span></div>' +
       '<div class="arw"><span class="arw-t">مدة الراحة (دقيقة)</span><span class="stepper">' +
