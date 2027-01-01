@@ -203,7 +203,8 @@
     var d = wget();
     if (!d.settings) d.settings = {};
     if (!d.settings.speed) d.settings.speed = 'normal';
-    if (!d.settings.dailyCap) d.settings.dailyCap = 80;
+    if (!d.settings.dailyCap) d.settings.dailyCap = 60;
+    if (!d.settings.hourlyCap) d.settings.hourlyCap = 6;
     if (d.settings.testMode === undefined) d.settings.testMode = true;
     if (d.settings.notifications === undefined) d.settings.notifications = true;
     if (!d.history) d.history = [];
@@ -244,6 +245,12 @@
     };
   }
   var W_TIMER = null;
+  function actsSince(ms) {
+    var t = Date.now(), n = 0;
+    (st().history || []).forEach(function (x) { if (x.t >= t - ms) n++; });
+    return n;
+  }
+
   function wloop() {
     if (W_TIMER) { clearInterval(W_TIMER); W_TIMER = null; }
     var d = wdef();
@@ -252,6 +259,15 @@
       var s = wdef();
       if (!s.run.running) { clearInterval(W_TIMER); W_TIMER = null; return; }
       if (s.run.paused || !s.settings.testMode) return;
+      var hCap = s.settings.hourlyCap || 6, dCap = s.settings.dailyCap || 60;
+      if (actsSince(3600000) >= hCap || actsSince(86400000) >= dCap) {
+        s.run.paused = true;
+        wset(s);
+        S.state = wstate();
+        if (S.route === 'home' || S.route === 'live' || S.route === 'history' || S.route === 'settings') render();
+        toast('وصلت للحد اللي انت حددته — وقفت. ارفع الحد أو ابدأ من جديد');
+        return;
+      }
       var acts = ['follow', 'like'];
       var a = acts[Math.floor(Math.random() * acts.length)];
       s.history.unshift({
@@ -302,6 +318,13 @@
     if (method === 'stop') { d = wdef(); d.run.running = false; d.run.paused = false; wset(d); wloop(); return Promise.resolve(wstate()); }
     if (method === 'pause') { d = wdef(); d.run.paused = !!args.paused; wset(d); return Promise.resolve(wstate()); }
     if (method === 'setSetting') { d = wdef(); d.settings[args.key] = args.value; wset(d); wloop(); return Promise.resolve(wstate()); }
+    if (method === 'setLimit') {
+      d = wdef();
+      var v = Math.max(1, Math.round(Number(args.value) || 1));
+      if (args.key === 'hourly') d.settings.hourlyCap = Math.min(120, v);
+      else d.settings.dailyCap = Math.min(2000, v);
+      wset(d); return Promise.resolve(wstate());
+    }
     if (method === 'setCap') {
       d = wdef();
       (d.accounts || []).forEach(function (a) { if (a.username === args.username) a.cap = args.value; });
@@ -440,7 +463,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012351';
+  var PAGE_BUILD = '202701012358';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -740,6 +763,15 @@
       arowHTML('bg') + arowHTML('accent') + arowHTML('size') + arowHTML('rad') + arowHTML('lang') +
       '</div></div>';
 
+    var hCap = s.hourlyCap || 6, dCap = s.dailyCap || 60;
+    html += '<div class="card group"><div class="gtitle">حدود الشغل (انت اللي تحددها)</div><div class="arows">' +
+      '<div class="arw"><span class="arw-t">مهام في الساعة</span><span class="stepper">' +
+        '<button data-act="lim:hourly:-">−</button><b>' + hCap + '</b><button data-act="lim:hourly:+">+</button></span></div>' +
+      '<div class="arw"><span class="arw-t">مهام في اليوم</span><span class="stepper">' +
+        '<button data-act="lim:daily:-">−</button><b>' + dCap + '</b><button data-act="lim:daily:+">+</button></span></div>' +
+      '<div class="sub" style="font-size:12px;padding:12px 6px 4px">آخر ساعة: ' + actsSince(3600000) + ' مهمة · النهاردة: ' + actsSince(86400000) + ' مهمة</div>' +
+      '</div></div>';
+
     html += '<div class="card group"><div class="gtitle">التنفيذ</div><div class="arows">' +
       '<button class="arw" data-act="amenu:open:speed"><span class="arw-t">سرعة التنفيذ</span>' +
         '<span class="arw-v">' + speedName + '</span>' + chev + '</button>' +
@@ -951,6 +983,14 @@
     if (act === 'sync') {
       toast('بزامن الحسابات…');
       call('syncAccounts').then(function (res) { if (res && res.ok === false) { toast(res.message || 'مش قادر أزامن'); return; } if (res && res.accounts) { S.state = res; render(); toast('اتزامنت'); } else toast('مش قادر أزامن'); });
+      return;
+    }
+    if (act.indexOf('lim:') === 0) {
+      var lp = act.split(':'), lk = lp[1], dir = lp[2];
+      var cur = lk === 'hourly' ? (settings().hourlyCap || 6) : (settings().dailyCap || 60);
+      var stepN = lk === 'hourly' ? 1 : 5;
+      var nv = dir === '+' ? cur + stepN : Math.max(1, cur - stepN);
+      call('setLimit', { key: lk, value: nv }).then(function () { load(true); });
       return;
     }
     if (act === 'clearHistory') { call('clearHistory').then(function () { load(true); toast('السجل اتمسح'); }); return; }
