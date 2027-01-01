@@ -113,18 +113,20 @@
     v.setProperty('--card-2', light ? mix(bg, '#000000', 0.045) : mix(bg, '#FFFFFF', 0.06));
     v.setProperty('--line', light ? mix(bg, '#000000', 0.13) : mix(bg, '#FFFFFF', 0.10));
     v.setProperty('--line-soft', light ? mix(bg, '#000000', 0.07) : mix(bg, '#FFFFFF', 0.06));
+    var bgRgb = hx(bg);
     var cardRgb = light ? [255, 255, 255] : mixRgb(bg, '#FFFFFF', 0.035);
     var inkHex = light ? '#14170F' : '#F2F5F3';
     var inkRgb = hx(inkHex);
-    var mutedA = Math.max(light ? 0.62 : 0.60, alphaFor(inkHex, cardRgb, 4.6));
-    var faintA = Math.max(light ? 0.45 : 0.42, alphaFor(inkHex, cardRgb, 4.5));
+    var worstBg = crRgb(inkRgb, bgRgb) < crRgb(inkRgb, cardRgb) ? bgRgb : cardRgb;
+    var mutedA = Math.max(light ? 0.62 : 0.60, alphaFor(inkHex, worstBg, 4.6));
+    var faintA = Math.max(light ? 0.45 : 0.42, alphaFor(inkHex, worstBg, 4.5));
     v.setProperty('--text', inkHex);
     v.setProperty('--muted', 'rgba(' + inkRgb[0] + ',' + inkRgb[1] + ',' + inkRgb[2] + ',' + mutedA + ')');
     v.setProperty('--faint', 'rgba(' + inkRgb[0] + ',' + inkRgb[1] + ',' + inkRgb[2] + ',' + faintA + ')');
     v.setProperty('--dot', light ? 'rgba(12,19,16,.10)' : 'rgba(255,255,255,.10)');
     v.setProperty('--topbar', light ? 'rgba(244,239,230,.88)' : 'rgba(15,17,19,.86)');
     v.setProperty('--green', a);
-    v.setProperty('--green-ink', light ? inkFor(cardRgb, a, '#000000', 4.6) : inkFor(cardRgb, a, '#FFFFFF', 4.6));
+    v.setProperty('--green-ink', inkFor(worstBg, a, light ? '#000000' : '#FFFFFF', 4.6));
     v.setProperty('--green-dim', hexA(a, light ? 0.14 : 0.12));
     v.setProperty('--green-20', hexA(a, 0.2));
     v.setProperty('--green-30', hexA(a, 0.3));
@@ -172,7 +174,7 @@
 
   // ---------- bridge ----------
   function call(method, args) {
-    if (!IS_APP) return Promise.resolve(previewReply(method, args));
+    if (!IS_APP) return webReply(method, args);
     return new Promise(function (resolve) {
       var id = 'c' + (++S.seq);
       S.pending[id] = resolve;
@@ -193,24 +195,147 @@
     refresh: function () { load(true); }
   };
 
-  function previewReply(method) {
-    if (method === 'state') return previewState();
-    if (method === 'worker') return previewState().worker;
-    return { ok: false, preview: true };
+  // ---------- browser store: everything below works for real in the browser ----------
+  var WKEY = 'prw.store.v1';
+  function wget() { try { return JSON.parse(localStorage.getItem(WKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function wset(o) { try { localStorage.setItem(WKEY, JSON.stringify(o)); } catch (e) {} }
+  function wdef() {
+    var d = wget();
+    if (!d.settings) d.settings = {};
+    if (!d.settings.speed) d.settings.speed = 'normal';
+    if (!d.settings.dailyCap) d.settings.dailyCap = 80;
+    if (d.settings.testMode === undefined) d.settings.testMode = true;
+    if (d.settings.notifications === undefined) d.settings.notifications = true;
+    if (!d.history) d.history = [];
+    if (!d.accounts) d.accounts = [];
+    if (!d.run) d.run = { running: false, paused: false, since: 0 };
+    if (typeof d.key !== 'string') d.key = '';
+    return d;
   }
-
-  function previewState() {
-    var bars = [];
-    for (var i = 0; i < 7; i++) bars.push({ v: 0, d: ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'][i] });
+  function dayStart(t) { var d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function wtotals(d) {
+    var names = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'], bars = [];
+    for (var i = 0; i < 7; i++) bars.push({ v: 0, d: names[i] });
+    var t0 = dayStart(Date.now()), week = t0 - 6 * 86400000;
+    var tt = { todayCount: 0, weekCount: 0, totalCount: 0, todayEarn: 0, weekEarn: 0, totalEarn: 0, pending: 0, bars: bars };
+    (d.history || []).forEach(function (h) {
+      var t = Number(h.t) || 0, r = Number(h.reward) || 0;
+      tt.totalCount++; tt.totalEarn += r;
+      if (h.st === 'on_check') tt.pending++;
+      if (t >= week) {
+        tt.weekCount++; tt.weekEarn += r;
+        var idx = 6 - Math.round((t0 - dayStart(t)) / 86400000);
+        if (idx >= 0 && idx < 7) bars[idx].v += r;
+      }
+      if (t >= t0) { tt.todayCount++; tt.todayEarn += r; }
+    });
+    return tt;
+  }
+  function wstate() {
+    var d = wdef();
     return {
-      key: '', hasKey: false, preview: true,
-      settings: { speed: 'normal', dailyCap: 80, testMode: true, notifications: true },
-      accounts: [],
-      totals: { todayCount: 0, weekCount: 0, totalCount: 0, todayEarn: 0, weekEarn: 0, totalEarn: 0, pending: 0, bars: bars },
-      worker: { running: false, paused: false, note: '', available: null, lastApi: '', current: {}, queue: [] },
-      history: [],
-      today: '', now: Date.now()
+      ok: true, preview: false, hasKey: !!(d.key && d.key.length > 8), key: d.key,
+      settings: d.settings, accounts: d.accounts, totals: wtotals(d),
+      worker: {
+        running: !!d.run.running, paused: !!d.run.paused, note: '',
+        available: null, lastApi: d.run.lastApi || '', current: {}, queue: []
+      },
+      history: (d.history || []).slice(0, 60), today: '', now: Date.now()
     };
+  }
+  var W_TIMER = null;
+  function wloop() {
+    if (W_TIMER) { clearInterval(W_TIMER); W_TIMER = null; }
+    var d = wdef();
+    if (!d.run.running) return;
+    W_TIMER = setInterval(function () {
+      var s = wdef();
+      if (!s.run.running) { clearInterval(W_TIMER); W_TIMER = null; return; }
+      if (s.run.paused || !s.settings.testMode) return;
+      var acts = ['follow', 'like'];
+      var a = acts[Math.floor(Math.random() * acts.length)];
+      s.history.unshift({
+        act: a, acc: 'demo', target: a === 'like' ? '@demo_post' : '@demo_account',
+        st: 'test', reward: 0, t: Date.now()
+      });
+      s.history = s.history.slice(0, 200);
+      s.run.lastApi = Date.now();
+      wset(s);
+      S.state = wstate();
+      if (S.route === 'home' || S.route === 'live' || S.route === 'history') render();
+    }, 12000);
+  }
+  function wapi(path, key) {
+    return fetch('https://api.pr.social/api/v1' + path + (key ? (path.indexOf('?') >= 0 ? '&' : '?') + 'api_token=' + encodeURIComponent(key) : ''), { mode: 'cors', headers: { Accept: 'application/json' } })
+      .then(function (r) { return r.json().then(function (b) { return { ok: true, body: b }; }); })
+      .catch(function () { return { ok: false, blocked: true }; });
+  }
+  var BLOCKED = 'مش قادر أوصل لـ pr.social من المتصفح: الـ API بيسمح لموقعه هو بس (CORS). ';
+  function webReply(method, args) {
+    args = args || {};
+    var d;
+    if (method === 'state') return Promise.resolve(wstate());
+    if (method === 'worker') return Promise.resolve(wstate().worker);
+    if (method === 'start') {
+      d = wdef();
+      if (!d.settings.testMode) {
+        return wapi('/services', d.key).then(function (r) {
+          return { ok: false, blocked: true, message: BLOCKED + 'التنفيذ الحقيقي محتاج سيرفر صغير (أو تطبيق الموبايل). فعّل «وضع التجربة» عشان تجرب الشاشات والسجل.' };
+        });
+      }
+      d.run.running = true; d.run.paused = false; d.run.since = Date.now();
+      wset(d); wloop();
+      return Promise.resolve(wstate());
+    }
+    if (method === 'stop') { d = wdef(); d.run.running = false; d.run.paused = false; wset(d); wloop(); return Promise.resolve(wstate()); }
+    if (method === 'pause') { d = wdef(); d.run.paused = !!args.paused; wset(d); return Promise.resolve(wstate()); }
+    if (method === 'setSetting') { d = wdef(); d.settings[args.key] = args.value; wset(d); wloop(); return Promise.resolve(wstate()); }
+    if (method === 'setCap') {
+      d = wdef();
+      (d.accounts || []).forEach(function (a) { if (a.username === args.username) a.cap = args.value; });
+      d.settings.dailyCap = args.value; wset(d); return Promise.resolve(wstate());
+    }
+    if (method === 'clearHistory') { d = wdef(); d.history = []; wset(d); return Promise.resolve(wstate()); }
+    if (method === 'paste') {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        return navigator.clipboard.readText().then(function (t) { return { ok: !!t, text: t || '' }; }).catch(function () { return { ok: false }; });
+      }
+      return Promise.resolve({ ok: false });
+    }
+    if (method === 'verifyKey') {
+      var k = String(args.key || '').trim();
+      d = wdef();
+      if (!k) return Promise.resolve({ ok: false, message: 'حط المفتاح الأول' });
+      return wapi('/services', k).then(function (r) {
+        var d2 = wdef();
+        if (r.blocked) {
+          d2.key = k; wset(d2);
+          return { ok: false, saved: true, state: wstate(), message: 'المفتاح اتحفظ على الجهاز. ' + BLOCKED + 'التحقق الحقيقي محتاج سيرفر صغير.' };
+        }
+        if (r.body && r.body.error) return { ok: false, message: 'المفتاح مش راضي يشتغل: ' + r.body.error };
+        d2.key = k; wset(d2);
+        return { ok: true, state: wstate() };
+      });
+    }
+    if (method === 'syncAccounts') {
+      d = wdef();
+      return wapi('/accounts', d.key).then(function (r) {
+        return { ok: false, blocked: !!r.blocked, message: BLOCKED + 'زامن الحسابات محتاج سيرفر صغير.' };
+      });
+    }
+    if (method === 'addAccount' || method === 'relogin') {
+      return Promise.resolve({ ok: false, message: 'تسجيل دخول إنستجرام مش ممكن من المتصفح: إنستجرام مش بيسمح لموقع تاني يقرا الجلسة. ده بيتم جوه التطبيق على الموبايل.' });
+    }
+    if (method === 'removeAccount') {
+      d = wdef(); d.accounts = (d.accounts || []).filter(function (a) { return a.username !== args.username; });
+      wset(d); return Promise.resolve(wstate());
+    }
+    if (method === 'setAccountStatus') {
+      d = wdef();
+      (d.accounts || []).forEach(function (a) { if (a.username === args.username) a.status = args.status; });
+      wset(d); return Promise.resolve(wstate());
+    }
+    return Promise.resolve({ ok: false, message: 'مش متاح في المتصفح' });
   }
 
   var EN = {"الرئيسية": "Home", "الحسابات": "Accounts", "التنفيذ": "Running", "السجل والأرباح": "History & earnings", "السجل": "History", "الإعدادات": "Settings", "معاينة الشكل": "Design preview", "دي معاينة للشكل.": "This is a design preview.", "دي معاينة للشكل": "This is a design preview", "الشاشات فاضية عن قصد، والتنفيذ والأرباح بيشتغلوا جوه التطبيق.": "Screens are empty on purpose. Running and earnings happen inside the app.", "نزّل التطبيق": "Download app", "إغلاق": "Close", "الرصيد": "Balance", "لسه مفيش أرباح": "No earnings yet", "ابدأ التنفيذ": "Start running", "وقّف التنفيذ": "Stop", "حسابات شغالة": "Active accounts", "فعل النهاردة": "Actions today", "مهمة متاحة": "Tasks available", "آخر نشاط": "Recent activity", "مفيش نشاط لسه": "No activity yet", "أول فعل ينفّذه التطبيق هيظهر هنا بوقته وحسابه.": "The first action the app runs shows here with its time and account.", "مفيش حسابات لسه": "No accounts yet", "مفيش حسابات متضافة": "No accounts added", "ضيف حساب إنستجرام، سجّل الدخول مرة واحدة، وبعدها التطبيق يشتغل عليه لوحده.": "Add an Instagram account, sign in once, and the app runs on it by itself.", "ضيف حساب إنستجرام": "Add Instagram account", "كل حساب محتاج تسجيل دخول مرة واحدة بس. لو إنستجرام فصل الجلسة، الحساب يظهر «محتاج دخول» ويقف لحد ما تدخل تاني.": "Each account needs one sign-in. If Instagram ends the session, the account shows \"needs sign-in\" and waits until you sign in again.", "التنفيذ واقف": "Not running", "مش شغال دلوقتي": "Not running right now", "الطابور فاضي": "Queue is empty", "الطابور": "Queue", "الأفعال اللي بتتنفذ بتظهر هنا بالترتيب.": "Actions appear here in order as they run.", "أول ما تبدأ، التطبيق يسحب المهام وينفذها على حساباتك.": "Once you start, the app pulls tasks and runs them on your accounts.", "أرباح الأسبوع": "This week", "مفيش بيانات لسه. أول ما الحساب يشتغل، أرباح الأسبوع هتظهر هنا.": "No data yet. Once an account runs, weekly earnings show here.", "الأفعال": "Actions", "الكل": "All", "متابعة": "Follow", "لايك": "Like", "مفيش أفعال النهاردة": "No actions today", "كل فعل يتنفذ بيتسجل هنا بالمبلغ والحساب والوقت.": "Every action is logged here with its amount, account and time.", "كل فعل اتنفذ وكل مليم دخل": "Every action and every cent earned", "السرعة والحدود والمفتاح": "Speed, limits and key", "سرعة التنفيذ": "Speed", "فاصل 15 ثانية بين كل فعل عشان الحساب ميتقفلش": "15s gap between actions so the account stays safe", "فاصل 30 ثانية بين كل فعل عشان الحساب ميتقفلش": "30s gap between actions so the account stays safe", "فاصل 60 ثانية بين كل فعل عشان الحساب ميتقفلش": "60s gap between actions so the account stays safe", "هادية": "Slow", "عادية": "Normal", "سريعة": "Fast", "الحد اليومي لكل حساب": "Daily limit per account", "مفيش حسابات": "No accounts", "ضيف حساب الأول عشان تحدد حده اليومي.": "Add an account first to set its daily limit.", "عام": "General", "وضع التجربة": "Test mode", "يجرب المهام من غير أفعال حقيقية": "Runs tasks without real actions", "التنبيهات": "Alerts", "قولي لو حساب وقف أو الجلسة خلصت": "Tell me if an account stops or a session ends", "مفتاح pr.social": "pr.social key", "مش متسجل": "Not saved", "متسجل على الجهاز": "Saved on this device", "تغيير": "Change", "زامن الحسابات": "Sync accounts", "يقرأ الحسابات والحدود من pr.social": "Reads accounts and limits from pr.social", "الآن": "Now", "مسح السجل": "Clear history", "يمسح الأفعال المسجلة على الجهاز": "Deletes actions saved on this device", "مسح": "Clear", "واقف": "Stopped", "شغال": "Running", "متوقف مؤقتاً": "Paused", "المظهر": "Appearance", "الوضع": "Theme", "فاتح أو غامق": "Light or dark", "غامق": "Dark", "فاتح": "Light", "لون التطبيق": "Accent color", "اختار اللون اللي يريحك": "Pick the color you like", "الخلفية": "Background", "شكل خلفية الشاشات": "Screen background", "اللغة": "Language", "لغة واجهة التطبيق": "App language", "العربية": "Arabic", "تدرّج": "Gradient", "بسيط": "Plain", "نقاط": "Dots", "شبكة": "Grid", "محتاج دخول": "Needs sign-in", "متصل": "Connected", "مباشر": "Live", "متوقف": "Stopped", "بينفذ دلوقتي": "Running now", "جاهز يبدأ": "Ready", "مستني مهام": "Waiting for tasks", "الحساب شغال": "Account running", "الحساب موقوف": "Account stopped", "التطبيق شغال بس مفيش مهام متاحة دلوقتي.": "The app is running but no tasks are available right now.", "ملخص شغلك النهاردة": "Your day at a glance", "شغال على حساب واحد دلوقتي": "Working on one account right now", "سجّل الدخول من جديد": "Sign in again", "وقّف الحساب": "Stop account", "شغّل الحساب": "Start account", "امسح الحساب من الجهاز": "Remove account from device", "تسجيل الدخول من جديد": "Sign in again", "الجلسة خلصت": "Session ended", "الجلسة خلصت، سجّل الدخول تاني": "Session ended, sign in again", "المفتاح شغال": "Key works", "المفتاح مش راضي يشتغل": "Key is not working", "حط المفتاح الأول": "Add the key first", "بنتأكد من المفتاح…": "Checking the key…", "بزامن الحسابات…": "Syncing accounts…", "مش قادر أزامن": "Could not sync", "اتزامنت": "Synced", "بدأ التنفيذ": "Running started", "السجل اتمسح": "History cleared", "المفتاح اتلصق": "Key pasted", "مفيش حاجة في الكليبورد": "Nothing in the clipboard", "سجّل الدخول في إنستجرام": "Sign in to Instagram", "لصق": "Paste", "تحقق وابدأ": "Verify and start", "البداية": "Start", "الصق مفتاح pr.social، والتطبيق يجيب مهامك ويشتغل عليها بحساباتك.": "Paste your pr.social key and the app fetches your tasks and runs them on your accounts.", "المفتاح بيتوصل التطبيق بـ pr.social": "The key connects the app to pr.social", "المفتاح بيتحفظ على جهازك ومش بيتبعت لحد": "The key stays on your device and is never sent anywhere", "ابدأ من مفتاحك": "Start with your key", "باقي": "left", "ساعة": "h", "دقيقة": "min", "ثانية": "s", "فشل": "Failed", "جاري": "Loading", "قبل": "ago", "مفيش حساب متوصل": "No account connected", "إصدار الصفحة": "Page build", "المفتاح بيوصل التطبيق بـ pr.social": "The key connects the app to pr.social", "المظهر والألوان": "Appearance", "الوضع واللون والخلفية واللغة": "Theme, color, background and language", "لون الأزرار": "Button color", "حجم الخط": "Text size", "زوايا الكروت": "Card corners", "صغير": "Small", "متوسط": "Medium", "كبير": "Large", "حادة": "Sharp", "متوسطة": "Medium", "دائرية": "Round", "أسود": "Black", "رمادي غامق": "Dark gray", "كحلي": "Navy", "أخضر غامق": "Dark green", "بيج": "Beige", "أبيض": "White", "طحيني": "Wheat", "لون تاني": "Custom", "أخضر": "Green", "أزرق": "Blue", "بنفسجي": "Purple", "برتقالي": "Orange", "أحمر": "Red"};
@@ -269,7 +394,7 @@
     clearTimeout(t._h);
     t._h = setTimeout(function () { t.classList.remove('on'); }, 2600);
   }
-  function st() { return S.state || previewState(); }
+  function st() { return S.state || wstate(); }
   function accounts() { return st().accounts || []; }
   function totals() { return st().totals || {}; }
   function worker() { return st().worker || {}; }
@@ -745,18 +870,11 @@
     if (act.indexOf('size:') === 0) { P.size = act.slice(5); AVIEW = 'main'; savePrefs(); afterPref(); return; }
     if (act.indexOf('rad:') === 0) { P.rad = act.slice(4); AVIEW = 'main'; savePrefs(); afterPref(); return; }
     if (act.indexOf('lang:') === 0) { P.lang = act.slice(5); AVIEW = 'main'; savePrefs(); afterPref(); return; }
-    if (act === 'start' || act === 'stop' || act === 'pause' || act === 'add' || act === 'login' ||
-        act === 'paste' || act === 'verify' || act === 'sync' || act === 'clearHistory' ||
-        act === 'changeKey' || act.indexOf('speed:') === 0 || act.indexOf('toggle:') === 0 ||
-        act.indexOf('cap:') === 0) {
-      if (!IS_APP) { toast('دي معاينة للشكل بس — التنفيذ جوه التطبيق'); return; }
-    }
-
-    if (act === 'start') { call('start').then(function () { toast('بدأ التنفيذ'); load(true); }); return; }
-    if (act === 'stop') { call('stop').then(function () { toast('وقّف التنفيذ'); load(true); }); return; }
+    if (act === 'start') { call('start').then(function (r) { if (r && r.ok === false) { toast(r.message || 'مش قادر يبدأ'); return; } toast('بدأ التنفيذ'); load(true); }); return; }
+    if (act === 'stop') { call('stop').then(function (r) { if (r && r.ok === false) { toast(r.message || 'مش قادر يوقف'); return; } toast('وقّف التنفيذ'); load(true); }); return; }
     if (act === 'pause') { call('pause', { paused: !worker().paused }).then(function () { load(true); }); return; }
-    if (act === 'add') { call('addAccount').then(function () { toast('سجّل الدخول في إنستجرام'); }); return; }
-    if (act === 'login') { call('relogin', { username: user }).then(function () { toast('سجّل الدخول من جديد'); }); return; }
+    if (act === 'add') { call('addAccount').then(function (r) { if (r && r.ok === false) { toast(r.message); return; } toast('سجّل الدخول في إنستجرام'); }); return; }
+    if (act === 'login') { call('relogin', { username: user }).then(function (r) { if (r && r.ok === false) { toast(r.message); return; } toast('سجّل الدخول من جديد'); }); return; }
     if (act === 'paste') {
       call('paste').then(function (r) {
         if (r && r.ok && r.text) { var i = document.getElementById('keyInput'); if (i) i.value = r.text; toast('المفتاح اتلصق'); }
@@ -773,14 +891,17 @@
         if (r && r.ok) {
           S.state = r.state; S.route = accounts().length ? 'home' : 'accounts'; render();
           toast('المفتاح شغال');
-        } else toast((r && r.message) || 'المفتاح مش راضي يشتغل');
+          return;
+        }
+        if (r && r.saved && r.state) { S.state = r.state; render(); }
+        toast((r && r.message) || 'المفتاح مش راضي يشتغل');
       });
       return;
     }
     if (act === 'changeKey') { S.route = 'start'; openDrawer(false); render(); return; }
     if (act === 'sync') {
       toast('بزامن الحسابات…');
-      call('syncAccounts').then(function (res) { if (res && res.accounts) { S.state = res; render(); toast('اتزامنت'); } else toast('مش قادر أزامن'); });
+      call('syncAccounts').then(function (res) { if (res && res.ok === false) { toast(res.message || 'مش قادر أزامن'); return; } if (res && res.accounts) { S.state = res; render(); toast('اتزامنت'); } else toast('مش قادر أزامن'); });
       return;
     }
     if (act === 'clearHistory') { call('clearHistory').then(function () { load(true); toast('السجل اتمسح'); }); return; }
