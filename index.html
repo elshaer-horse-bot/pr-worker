@@ -318,6 +318,8 @@ p{margin:0}
 .preview-bar{position:sticky;top:0;z-index:80;display:flex;gap:10px;align-items:center;justify-content:space-between;
   padding:10px 14px;background:#10231A;border-bottom:1px solid rgba(43,224,124,.28);color:#BFE9D3;font-size:12.5px;flex-wrap:wrap}
 .preview-bar b{color:#2BE07C}
+.preview-bar .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.preview-bar .peek{background:transparent;border:1px solid rgba(43,224,124,.45);color:#BFE9D3;font-family:inherit;font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:12px;cursor:pointer}
 .preview-bar .dl{background:#2BE07C;color:#04150C;text-decoration:none;font-weight:800;padding:8px 14px;border-radius:12px;white-space:nowrap}
 @media (min-width:1024px){#app{grid-template-areas:"nav main";} .preview-bar{padding:10px 22px}}
 </style>
@@ -326,7 +328,7 @@ p{margin:0}
 
 <div class="preview-bar">
   <span><b>معاينة الشكل</b> — البيانات اللي جوه أمثلة، مش شغل حقيقي.</span>
-  <a class="dl" href="PR-Worker-1.0.1.apk" download>نزّل التطبيق (APK)</a>
+  <span class="acts"><button id="startToggle" class="peek">شوف شاشة البداية</button><a class="dl" href="PR-Worker-1.0.1.apk" download>نزّل التطبيق (APK)</a></span>
 </div>
 
 <div id="app">
@@ -961,6 +963,21 @@ window.Android = {
       document.getElementById('view').innerHTML = '<div class="boot">مش قادر أفتح التطبيق</div>';
     }
     startPolling();
+  });
+})();
+</script>
+
+<script>
+(function () {
+  var b = document.getElementById('startToggle');
+  if (!b) return;
+  b.addEventListener('click', function () {
+    var onStart = !!document.querySelector('#view .start');
+    if (onStart) { location.reload(); return; }
+    window.MOCK_STATE.hasKey = false;
+    window.MOCK_STATE.key = '';
+    window.PRW.refresh();
+    b.textContent = 'رجوع للتطبيق';
   });
 })();
 </script>
