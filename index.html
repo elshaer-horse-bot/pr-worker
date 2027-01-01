@@ -37,7 +37,7 @@ body{margin:0;background:#0F1113;color:#F2F5F3;font-family:-apple-system,"Noto S
 @keyframes sp-run{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
 @media (prefers-reduced-motion: reduce){#splash *{animation:none!important}}
 </style>
-<link rel="stylesheet" href="styles.css?v=1113">
+<link rel="stylesheet" href="styles.css?v=1114">
 </head>
 <body>
 
@@ -67,14 +67,15 @@ body{margin:0;background:#0F1113;color:#F2F5F3;font-family:-apple-system,"Noto S
   <div class="content">
     <header class="topbar">
       <div class="tb-inner">
-      <button class="menu" id="drawerOpen" aria-label="القائمة">
-        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      </button>
+      <span class="tblogo" aria-hidden="true"><img src="icon-192.png" alt="" width="34" height="34"></span>
+      <span class="pill" id="pagePill"></span>
       <div class="titles">
         <h1 id="pageTitle">الرئيسية</h1>
         <p id="pageSub" class="sub"></p>
       </div>
-      <span class="pill" id="pagePill"></span>
+      <button class="menu" id="drawerOpen" aria-label="القائمة">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
       </div>
     </header>
 
@@ -87,6 +88,6 @@ body{margin:0;background:#0F1113;color:#F2F5F3;font-family:-apple-system,"Noto S
 <div id="toast" class="toast"></div>
 <div id="sheet" class="sheet-wrap"><div class="sheet"><div id="sheetBody"></div><button class="btn ghost" id="sheetClose">إغلاق</button></div></div>
 
-<script src="app.js?v=1113"></script>
+<script src="app.js?v=1114"></script>
 </body>
 </html>
