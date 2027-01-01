@@ -435,7 +435,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012334';
+  var PAGE_BUILD = '202701012341';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -556,6 +556,14 @@
     var t = totals(), w = worker(), list = accounts(), recent = (st().history || []).slice(0, 3);
     var running = !!w.running;
     var html = '';
+
+    if (!st().key) {
+      html += '<div class="card" style="margin-bottom:14px">' +
+        '<div class="lab" style="color:var(--muted);font-size:12.5px">مفتاح pr.social</div>' +
+        '<div class="sub" style="margin-top:6px">المفتاح مش متسجل على الجهاز ده. حطه مرة واحدة عشان التطبيق يجيب حساباتك ويشتغل عليها.</div>' +
+        '<button class="btn" data-act="go:start" style="margin-top:12px">ابدأ من مفتاحك</button>' +
+      '</div>';
+    }
 
     html += '<div class="card hero balance">' +
       '<div class="lab">الرصيد</div>' +
@@ -848,7 +856,7 @@
     return call('state').then(function (res) {
       if (!res || res.ok === false) return;
       S.state = res;
-      if (IS_APP && !res.hasKey) S.route = 'start';
+      if (!res.hasKey && !S.route) S.route = 'start';
       else if (!S.route) S.route = 'home';
       if (keepRoute === undefined) keepRoute = true;
       render();
