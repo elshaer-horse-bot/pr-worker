@@ -327,7 +327,8 @@
 
   function slotOf(s, username) {
     var r = null;
-    (s.run.slots || []).forEach(function (x) { if (x.username === username) r = x; });
+    if (!s || !s.run || !s.run.slots) return r;
+    s.run.slots.forEach(function (x) { if (x.username === username) r = x; });
     return r;
   }
 
@@ -571,7 +572,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012428';
+  var PAGE_BUILD = '202701012432';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
