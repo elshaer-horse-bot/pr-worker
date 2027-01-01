@@ -243,6 +243,7 @@ main{flex:1;padding:20px 18px 40px;width:100%;max-width:920px;margin:0 auto}
 /* ---------- responsive ---------- */
 @media (min-width:900px){
   .sidebar{transform:none;position:sticky;height:100vh;top:0;flex:0 0 var(--side)}
+  html[dir="ltr"] .sidebar{transform:none}
   .brand .close{display:none}
   .scrim{display:none}
   .tb-inner{display:flex;align-items:center;gap:12px;width:100%;max-width:880px;margin:0 auto}
