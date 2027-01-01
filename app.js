@@ -435,7 +435,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012341';
+  var PAGE_BUILD = '202701012345';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -1006,6 +1006,8 @@
     var body = document.getElementById('sheetBody');
     body.innerHTML = '<h3>@' + esc(username) + '</h3>' +
       '<p class="sub" style="font-size:12.5px">' + esc(acc.status === 'needs_login' ? 'الجلسة خلصت' : (stopped ? 'الحساب موقوف' : 'الحساب شغال')) + '</p>' +
+      '<a class="btn ghost block" href="https://www.instagram.com/' + encodeURIComponent(username) + '/" target="_blank" rel="noopener">افتح الحساب على إنستجرام</a>' +
+      '<div class="sub" style="font-size:12px;margin:8px 2px 12px">صورة البروفايل بتتغيّر من إنستجرام نفسه — التطبيق مش بيغيّرها.</div>' +
       '<button class="btn ghost block" data-sheet="login">تسجيل الدخول من جديد</button>' +
       '<button class="btn ghost block" data-sheet="toggle">' + (stopped ? 'شغّل الحساب' : 'وقّف الحساب') + '</button>' +
       '<button class="btn quiet block" data-sheet="del">امسح الحساب من الجهاز</button>';
