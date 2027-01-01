@@ -240,7 +240,8 @@
     var w = Math.min(344, window.innerWidth - 24);
     var r = (b || trigger).getBoundingClientRect();
     var top = r.bottom + 8;
-    var left = document.documentElement.getAttribute('dir') === 'ltr' ? r.left : r.right - w;
+    var left = document.documentElement.getAttribute('dir') === 'ltr' ? r.right - w : r.right - w;
+    if (left < 12) left = r.left;
     left = Math.max(12, Math.min(left, window.innerWidth - w - 12));
     if (top + 430 > window.innerHeight) top = Math.max(12, window.innerHeight - 440);
     m.style.width = w + 'px';
