@@ -383,8 +383,8 @@ html[data-theme="light"] .amenu{box-shadow:0 18px 44px rgba(12,19,16,.16)}
 /* font size + card corners */
 html[data-fs="s"] body{zoom:.92}
 html[data-fs="l"] body{zoom:1.08}
-html[data-rad="s"] .card,html[data-rad="s"] .rows,html[data-rad="s"] .stat,html[data-rad="s"] .amenu,html[data-rad="s"] .empty .ic{border-radius:10px}
-html[data-rad="l"] .card,html[data-rad="l"] .rows,html[data-rad="l"] .stat,html[data-rad="l"] .amenu,html[data-rad="l"] .empty .ic{border-radius:28px}
+html[data-rad="s"] .card,html[data-rad="s"] .rows,html[data-rad="s"] .stat,html[data-rad="s"] .amenu,html[data-rad="s"] .empty .ic,html[data-rad="s"] .note,html[data-rad="s"] .sheet,html[data-rad="s"] .toast{border-radius:10px}
+html[data-rad="l"] .card,html[data-rad="l"] .rows,html[data-rad="l"] .stat,html[data-rad="l"] .amenu,html[data-rad="l"] .empty .ic,html[data-rad="l"] .note,html[data-rad="l"] .sheet,html[data-rad="l"] .toast{border-radius:28px}
 /* custom colour dot */
 .adot-wrap{position:relative;display:inline-flex;flex:0 0 auto}
 .adot-wrap input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
