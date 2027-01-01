@@ -205,6 +205,8 @@
     if (!d.settings.speed) d.settings.speed = 'normal';
     if (!d.settings.dailyCap) d.settings.dailyCap = 60;
     if (!d.settings.hourlyCap) d.settings.hourlyCap = 6;
+    if (!d.settings.workMins) d.settings.workMins = 10;
+    if (!d.settings.restMins) d.settings.restMins = 20;
     if (d.settings.testMode === undefined) d.settings.testMode = true;
     if (d.settings.notifications === undefined) d.settings.notifications = true;
     if (!d.history) d.history = [];
@@ -251,6 +253,39 @@
     return n;
   }
 
+  function clockStr(ts) {
+    var d = new Date(ts), h = d.getHours(), m = d.getMinutes();
+    var ap = h < 12 ? 'ص' : 'م', hh = h % 12; if (hh === 0) hh = 12;
+    return hh + ':' + (m < 10 ? '0' + m : m) + ' ' + ap;
+  }
+
+  function activeAccount(s) {
+    var list = (s.accounts || []).filter(function (a) { return a.status !== 'stopped'; });
+    if (!list.length) return null;
+    var now = Date.now();
+    var act = s.run.active;
+    if (act && act.username) {
+      var cur = null;
+      for (var i = 0; i < list.length; i++) if (list[i].username === act.username) cur = list[i];
+      if (cur && now < act.until) return cur;
+      if (cur) {
+        cur.restUntil = now + (cur.restMins || s.settings.restMins || 20) * 60000;
+        cur.restMinsUsed = true;
+      }
+    }
+    for (var j = 0; j < list.length; j++) {
+      var idx = (s.run.rot + j) % list.length;
+      var a = list[idx];
+      if (!a.restUntil || a.restUntil <= now) {
+        s.run.rot = idx;
+        s.run.active = { username: a.username, until: now + (a.workMins || s.settings.workMins || 10) * 60000 };
+        return a;
+      }
+    }
+    s.run.active = null;
+    return null;
+  }
+
   function wloop() {
     if (W_TIMER) { clearInterval(W_TIMER); W_TIMER = null; }
     var d = wdef();
@@ -268,10 +303,18 @@
         toast('وصلت للحد اللي انت حددته — وقفت. ارفع الحد أو ابدأ من جديد');
         return;
       }
+      var who = activeAccount(s);
+      if (!who) {
+        s.run.waiting = true;
+        wset(s); S.state = wstate();
+        if (S.route === 'home' || S.route === 'accounts' || S.route === 'live') render();
+        return;
+      }
+      s.run.waiting = false;
       var acts = ['follow', 'like'];
       var a = acts[Math.floor(Math.random() * acts.length)];
       s.history.unshift({
-        act: a, acc: 'demo', target: a === 'like' ? '@demo_post' : '@demo_account',
+        act: a, acc: who.username, target: a === 'like' ? '@demo_post' : '@demo_account',
         st: 'test', reward: 0, t: Date.now()
       });
       s.history = s.history.slice(0, 200);
@@ -322,6 +365,8 @@
       d = wdef();
       var v = Math.max(1, Math.round(Number(args.value) || 1));
       if (args.key === 'hourly') d.settings.hourlyCap = Math.min(120, v);
+      else if (args.key === 'work') d.settings.workMins = Math.min(240, v);
+      else if (args.key === 'rest') d.settings.restMins = Math.min(720, v);
       else d.settings.dailyCap = Math.min(2000, v);
       wset(d); return Promise.resolve(wstate());
     }
@@ -463,7 +508,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012401';
+  var PAGE_BUILD = '202701012405';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -610,7 +655,9 @@
     var hC = settings().hourlyCap || 6, dC = settings().dailyCap || 60;
     html += '<div class="card" style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:10px">' +
       '<div><div class="lab" style="font-size:12px;color:var(--muted)">حدودك</div>' +
-      '<div class="sub" style="margin-top:4px">' + hC + ' في الساعة · ' + dC + ' في اليوم · النهاردة ' + actsSince(86400000) + '</div></div>' +
+      '<div class="sub" style="margin-top:4px">' + hC + ' في الساعة · ' + dC + ' في اليوم · النهاردة ' + actsSince(86400000) + '</div>' +
+      (worker().running && worker().active ? '<div class="sub" style="margin-top:4px;color:var(--green-ink);font-weight:700">شغال على @' + esc(worker().active.username) + ' لحد ' + clockStr(worker().active.until) + '</div>' : '') +
+      '</div>' +
       '<button class="btn quiet sm" data-act="go:settings">تعديل</button>' +
     '</div>';
 
@@ -681,11 +728,18 @@
       var meta = a.status === 'needs_login' ? 'الجلسة خلصت، سجّل الدخول تاني'
         : (a.status === 'stopped' ? (a.lastError || 'موقوف من عندك')
           : (a.lastActionAt ? 'آخر فعل ' + ago(a.lastActionAt) : 'جاهز يبدأ'));
+      var actv = worker().active, nowT = Date.now(), turn = '';
+      if (worker().running) {
+        if (actv && actv.username === a.username && nowT < actv.until) turn = 'شغال دلوقتي — لحد ' + clockStr(actv.until);
+        else if (a.restUntil && a.restUntil > nowT) turn = 'مستريح لحد ' + clockStr(a.restUntil);
+        else turn = 'مستني دوره';
+      }
 
       html += '<div class="card acc" data-act="menu" data-user="' + esc(a.username) + '">' +
         '<div class="top">' +
           '<div class="avatar">' + (a.photo ? '<img src="' + esc(a.photo) + '" alt="">' : '<span>' + esc((a.username || '?').charAt(0).toUpperCase()) + '</span>') + '</div>' +
-          '<div class="who"><div class="name">@' + esc(a.username) + '</div><div class="meta">' + esc(meta) + '</div></div>' +
+          '<div class="who"><div class="name">@' + esc(a.username) + '</div><div class="meta">' + esc(meta) + '</div>' +
+            (turn ? '<div class="meta" style="color:var(--green-ink);font-weight:700">' + esc(turn) + '</div>' : '') + '</div>' +
           tag +
         '</div>' +
         '<div class="progress"><span class="n">' + used + ' / ' + cap + '</span><div class="bar"><i style="width:' + pct + '%"></i></div></div>' +
@@ -784,7 +838,11 @@
         '<button data-act="lim:hourly:-">−</button><b>' + hCap + '</b><button data-act="lim:hourly:+">+</button></span></div>' +
       '<div class="arw"><span class="arw-t">مهام في اليوم</span><span class="stepper">' +
         '<button data-act="lim:daily:-">−</button><b>' + dCap + '</b><button data-act="lim:daily:+">+</button></span></div>' +
-      '<div class="sub" style="font-size:12px;padding:12px 6px 4px">آخر ساعة: ' + actsSince(3600000) + ' مهمة · النهاردة: ' + actsSince(86400000) + ' مهمة</div>' +
+      '<div class="arw"><span class="arw-t">مدة شغل الحساب (دقيقة)</span><span class="stepper">' +
+        '<button data-act="lim:work:-">−</button><b>' + (s.workMins || 10) + '</b><button data-act="lim:work:+">+</button></span></div>' +
+      '<div class="arw"><span class="arw-t">مدة الراحة (دقيقة)</span><span class="stepper">' +
+        '<button data-act="lim:rest:-">−</button><b>' + (s.restMins || 20) + '</b><button data-act="lim:rest:+">+</button></span></div>' +
+      '<div class="sub" style="font-size:12px;padding:12px 6px 4px">حساب واحد بيشتغل في نفس الوقت، وبعدها يرتاح ويدخل اللي بعده.<br>آخر ساعة: ' + actsSince(3600000) + ' مهمة · النهاردة: ' + actsSince(86400000) + ' مهمة</div>' +
       '</div></div>';
 
     html += '<div class="card group"><div class="gtitle">التنفيذ</div><div class="arows">' +
@@ -1024,8 +1082,11 @@
     }
     if (act.indexOf('lim:') === 0) {
       var lp = act.split(':'), lk = lp[1], dir = lp[2];
-      var cur = lk === 'hourly' ? (settings().hourlyCap || 6) : (settings().dailyCap || 60);
-      var stepN = lk === 'hourly' ? 1 : 5;
+      var cur = lk === 'hourly' ? (settings().hourlyCap || 6)
+        : lk === 'work' ? (settings().workMins || 10)
+        : lk === 'rest' ? (settings().restMins || 20)
+        : (settings().dailyCap || 60);
+      var stepN = lk === 'daily' ? 5 : (lk === 'hourly' ? 1 : 5);
       var nv = dir === '+' ? cur + stepN : Math.max(1, cur - stepN);
       call('setLimit', { key: lk, value: nv }).then(function () { load(true); });
       return;
