@@ -1,0 +1,1400 @@
+/* PR Worker — UI (app + web preview) */
+(function () {
+  'use strict';
+
+  var IS_APP = typeof window.Android !== 'undefined';
+  var S = {
+    state: null,
+    route: null,
+    filter: 'all',
+    seq: 0,
+    pending: {}
+  };
+
+  var P = { bg: 'black', bgc: '#3a4a5a', accent: 'green', size: 'm', rad: 'm', lang: 'ar' };
+  var BGS = { black: '#0F1113', gray: '#1A1E21', navy: '#0C1726', forest: '#0B1512', beige: '#F4EFE6', white: '#FFFFFF', wheat: '#E8D6B4', custom: null };
+  var BGNAME = { black: 'أسود', gray: 'رمادي غامق', navy: 'كحلي', forest: 'أخضر غامق', beige: 'بيج', white: 'أبيض', wheat: 'طحيني', custom: 'لون تاني' };
+  var SIZENAME = { s: 'صغير', m: 'متوسط', l: 'كبير' };
+  var RADNAME = { s: 'حادة', m: 'متوسطة', l: 'دائرية' };
+  var ACCENTS = {
+    green:  ['#0B8368', 'أخضر'],
+    blue:   ['#2F6FED', 'أزرق'],
+    purple: ['#7C4DFF', 'بنفسجي'],
+    orange: ['#E07B2A', 'برتقالي'],
+    red:    ['#D9574A', 'أحمر']
+  };
+
+  function hexA(hex, a) {
+    var n = parseInt(hex.slice(1), 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+  function loadPrefs() {
+    try {
+      var r = JSON.parse(localStorage.getItem('prw.prefs') || '{}');
+      ['theme', 'accent', 'lang', 'bg', 'size', 'rad'].forEach(function (k) { if (r[k]) P[k] = r[k]; });
+      if (r.bgc) P.bgc = r.bgc;
+    } catch (e) {}
+    sanitizePrefs();
+    var q = location.search || '';
+    var m;
+    if ((m = q.match(/[?&]theme=(dark|light)/))) P.theme = m[1];
+    if ((m = q.match(/[?&]accent=([a-z]+)/)) && ACCENTS[m[1]]) P.accent = m[1];
+    if ((m = q.match(/[?&]bg=([a-z]+)/)) && BGS[m[1]] !== undefined) P.bg = m[1];
+    if ((m = q.match(/[?&]lang=(ar|en)/))) P.lang = m[1];
+  }
+  function savePrefs() {
+    try { localStorage.setItem('prw.prefs', JSON.stringify(P)); } catch (e) {}
+  }
+  function hx(c) {
+    c = String(c).replace('#', '');
+    if (c.length === 3) c = c.split('').map(function (x) { return x + x; }).join('');
+    return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4, 6), 16)];
+  }
+  function mix(a, b, t) {
+    var A = hx(a), B = hx(b);
+    return 'rgb(' + A.map(function (v, i) { return Math.round(v + (B[i] - v) * t); }).join(',') + ')';
+  }
+  function lum(c) { var A = hx(c); return (0.2126 * A[0] + 0.7152 * A[1] + 0.0722 * A[2]) / 255; }
+
+  function ch(v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+  function lumRgb(c) { return 0.2126 * ch(c[0]) + 0.7152 * ch(c[1]) + 0.0722 * ch(c[2]); }
+  function crRgb(a, b) { var L1 = lumRgb(a), L2 = lumRgb(b); if (L1 < L2) { var t = L1; L1 = L2; L2 = t; } return (L1 + 0.05) / (L2 + 0.05); }
+  function mixRgb(a, b, t) {
+    var A = hx(a), B = hx(b);
+    return [Math.round(A[0] + (B[0] - A[0]) * t), Math.round(A[1] + (B[1] - A[1]) * t), Math.round(A[2] + (B[2] - A[2]) * t)];
+  }
+  function rgbHex(c) { return '#' + c.map(function (v) { return ('0' + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2); }).join(''); }
+  function alphaFor(baseHex, bgRgb, target) {
+    var last = 1;
+    for (var a = 1; a >= 0.25; a -= 0.02) {
+      if (crRgb(mixRgb(baseHex, rgbHex(bgRgb), 1 - a), bgRgb) >= target) last = a; else break;
+    }
+    return Math.round(last * 100) / 100;
+  }
+  function inkFor(bgRgb, baseHex, towardHex, target) {
+    for (var t = 0; t <= 0.9; t += 0.05) {
+      var c = mixRgb(baseHex, towardHex, t);
+      if (crRgb(c, bgRgb) >= target) return rgbHex(c);
+    }
+    return rgbHex(mixRgb(baseHex, towardHex, 0.9));
+  }
+
+  var BG_ALIAS = { plain: 'black', gradient: 'black', dots: 'black', grid: 'black', mesh: 'black' };
+  function isHex(c) { return typeof c === 'string' && /^#[0-9a-fA-F]{6}$/.test(c); }
+  function sanitizePrefs() {
+    if (BG_ALIAS[P.bg]) P.bg = BG_ALIAS[P.bg];
+    if (P.bg !== 'custom' && BGS[P.bg] === undefined) P.bg = 'black';
+    if (!isHex(P.bgc)) P.bgc = '#3a4a5a';
+    if (!ACCENTS[P.accent]) P.accent = 'green';
+    if (['s', 'm', 'l'].indexOf(P.size) < 0) P.size = 'm';
+    if (['s', 'm', 'l'].indexOf(P.rad) < 0) P.rad = 'm';
+    if (P.lang !== 'en') P.lang = 'ar';
+  }
+  function bgHex() {
+    var c = P.bg === 'custom' ? P.bgc : BGS[P.bg];
+    return isHex(c) ? c : BGS.black;
+  }
+
+  function applyPrefs() {
+    var d = document.documentElement;
+    var bg = bgHex();
+    var L = lum(bg);
+    var light = isFinite(L) ? L > 0.55 : false;
+    var a = (ACCENTS[P.accent] || ACCENTS.green)[0];
+    d.setAttribute('data-theme', light ? 'light' : 'dark');
+    d.setAttribute('data-fs', P.size || 'm');
+    d.setAttribute('data-rad', P.rad || 'm');
+    d.setAttribute('dir', P.lang === 'en' ? 'ltr' : 'rtl');
+    d.setAttribute('lang', P.lang === 'en' ? 'en' : 'ar');
+    var v = d.style;
+    v.setProperty('--bg', bg);
+    v.setProperty('--panel', light ? mix(bg, '#000000', 0.03) : mix(bg, '#000000', 0.25));
+    v.setProperty('--card', light ? '#FFFFFF' : mix(bg, '#FFFFFF', 0.035));
+    v.setProperty('--card-2', light ? mix(bg, '#000000', 0.045) : mix(bg, '#FFFFFF', 0.06));
+    v.setProperty('--line', light ? mix(bg, '#000000', 0.13) : mix(bg, '#FFFFFF', 0.10));
+    v.setProperty('--line-soft', light ? mix(bg, '#000000', 0.07) : mix(bg, '#FFFFFF', 0.06));
+    var bgRgb = hx(bg);
+    var cardRgb = light ? [255, 255, 255] : mixRgb(bg, '#FFFFFF', 0.035);
+    var inkHex = light ? '#14170F' : '#F2F5F3';
+    var inkRgb = hx(inkHex);
+    var worstBg = crRgb(inkRgb, bgRgb) < crRgb(inkRgb, cardRgb) ? bgRgb : cardRgb;
+    var mutedA = Math.max(light ? 0.62 : 0.60, alphaFor(inkHex, worstBg, 4.6));
+    var faintA = Math.max(light ? 0.45 : 0.42, alphaFor(inkHex, worstBg, 4.5));
+    v.setProperty('--text', inkHex);
+    v.setProperty('--muted', 'rgba(' + inkRgb[0] + ',' + inkRgb[1] + ',' + inkRgb[2] + ',' + mutedA + ')');
+    v.setProperty('--faint', 'rgba(' + inkRgb[0] + ',' + inkRgb[1] + ',' + inkRgb[2] + ',' + faintA + ')');
+    v.setProperty('--dot', light ? 'rgba(12,19,16,.10)' : 'rgba(255,255,255,.10)');
+    v.setProperty('--topbar', light ? 'rgba(244,239,230,.88)' : 'rgba(15,17,19,.86)');
+    v.setProperty('--green', a);
+    v.setProperty('--green-ink', inkFor(worstBg, a, light ? '#000000' : '#FFFFFF', 4.6));
+    v.setProperty('--green-dim', hexA(a, light ? 0.14 : 0.12));
+    v.setProperty('--green-20', hexA(a, 0.2));
+    v.setProperty('--green-30', hexA(a, 0.3));
+    var aRgb = hx(a);
+    var onW = crRgb([255, 255, 255], aRgb), onD = crRgb(hx('#08130E'), aRgb);
+    v.setProperty('--on-accent', onW >= onD ? '#FFFFFF' : '#08130E');
+    v.setProperty('--bg-glow', 'radial-gradient(90% 55% at 100% 0%, ' + hexA(a, light ? 0.10 : 0.09) + ', rgba(0,0,0,0) 62%)');
+    if (document.body) document.body.setAttribute('data-bg', 'plain');
+  }
+
+  var I = {
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 2.5 15 0 18M12 3c-2.5 2.5-2.5 15 0 18"/>',
+    home: '<path d="M4 10.5 12 4l8 6.5"/><path d="M6.5 9.5V19h11V9.5"/>',
+    users: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c0-2.7 2.4-4.6 5.5-4.6s5.5 1.9 5.5 4.6"/><path d="M16 5.4a3 3 0 0 1 0 5.4"/><path d="M17.6 14.6c1.8.7 2.9 2.2 2.9 4.4"/>',
+    bolt: '<path d="M13 3 5.5 13.5H11l-1 7.5 7.5-10.5H12z"/>',
+    clock: '<circle cx="12" cy="12" r="8.2"/><path d="M12 7.6V12l3 1.9"/>',
+    gear: '<circle cx="12" cy="12" r="2.8"/><path d="M19.2 15a1.6 1.6 0 0 0 .3 1.8 2 2 0 1 1-2.7 2.7 1.6 1.6 0 0 0-2.7 1.1 2 2 0 1 1-3.9 0 1.6 1.6 0 0 0-2.7-1.1 2 2 0 1 1-2.7-2.7A1.6 1.6 0 0 0 3.6 15a2 2 0 1 1 0-3.9 1.6 1.6 0 0 0 1.1-2.7A2 2 0 1 1 7.4 5.7 1.6 1.6 0 0 0 10 4.6a2 2 0 1 1 3.9 0 1.6 1.6 0 0 0 2.7 1.1 2 2 0 1 1 2.7 2.7A1.6 1.6 0 0 0 20.4 11a2 2 0 1 1 0 3.9z"/>',
+    follow: '<circle cx="10" cy="8" r="3"/><path d="M4.2 19c0-2.6 2.6-4.4 5.8-4.4s5.8 1.8 5.8 4.4"/><path d="M18 8.4v4.8M15.6 10.8h4.8"/>',
+    heart: '<path d="M12 19.4S5.6 15.3 5.6 10.9A3.6 3.6 0 0 1 12 8.6a3.6 3.6 0 0 1 6.4 2.3c0 4.4-6.4 8.5-6.4 8.5z"/>',
+    plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+    wallet: '<rect x="3.2" y="6.2" width="17.6" height="12.6" rx="3"/><path d="M3.2 10.2h17.6"/>',
+    key: '<circle cx="8" cy="12" r="3.2"/><path d="M11.2 12H20m-3 0v3m-3-3v2.4"/>',
+    check: '<path d="M4.5 12.5 9 17l10-10.5"/>',
+    info: '<circle cx="12" cy="12" r="8.2"/><path d="M12 11v5.2M12 8.2v.2"/>',
+    refresh: '<path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19.4 4.6v4h-4"/>'
+  };
+
+  var NAV_MAIN = [
+    { k: 'home', t: 'الرئيسية', i: 'home' },
+    { k: 'accounts', t: 'الحسابات', i: 'users' },
+    { k: 'live', t: 'التنفيذ', i: 'bolt' },
+    { k: 'history', t: 'السجل', i: 'clock' },
+    { k: 'browser', t: 'المتصفح', i: 'globe' }
+  ];
+  var NAV = [
+    { k: 'settings', t: 'الإعدادات', i: 'gear' }
+  ];
+
+  var TITLES = {
+    home: ['الرئيسية', ''],
+    accounts: ['الحسابات', ''],
+    live: ['التنفيذ', ''],
+    history: ['السجل والأرباح', ''],
+    settings: ['الإعدادات', ''],
+    start: ['البداية', '']
+  };
+
+  // ---------- bridge ----------
+  function call(method, args) {
+    if (!IS_APP) return webReply(method, args);
+    return new Promise(function (resolve) {
+      var id = 'c' + (++S.seq);
+      S.pending[id] = resolve;
+      try {
+        window.Android.call(id, method, JSON.stringify(args || {}));
+      } catch (e) {
+        delete S.pending[id];
+        resolve({ ok: false });
+      }
+    });
+  }
+
+  window.PRW = {
+    resolve: function (id, data) {
+      var fn = S.pending[id];
+      if (fn) { delete S.pending[id]; fn(data); }
+    },
+    refresh: function () { load(true); }
+  };
+
+  // ---------- browser store: everything below works for real in the browser ----------
+  var WKEY = 'prw.store.v1';
+  function wget() { try { return JSON.parse(localStorage.getItem(WKEY) || '{}') || {}; } catch (e) { return {}; } }
+  function wset(o) { try { localStorage.setItem(WKEY, JSON.stringify(o)); } catch (e) {} }
+  function wdef() {
+    var d = wget();
+    if (!d.settings) d.settings = {};
+    if (!d.settings.speed) d.settings.speed = 'normal';
+    if (!d.settings.dailyCap) d.settings.dailyCap = 60;
+    if (!d.settings.hourlyCap) d.settings.hourlyCap = 6;
+    if (!d.settings.workMins) d.settings.workMins = 10;
+    if (!d.settings.restMins) d.settings.restMins = 20;
+    if (d.settings.accepted === undefined) d.settings.accepted = false;
+    if (d.settings.autoRotate === undefined) d.settings.autoRotate = false;
+    if (d.settings.concurrency === undefined) d.settings.concurrency = 1;
+    if (!Array.isArray(d.settings.selected)) d.settings.selected = [];
+    if (d.settings.testMode === undefined) d.settings.testMode = true;
+    if (d.settings.notifications === undefined) d.settings.notifications = true;
+    if (!d.history) d.history = [];
+    if (!d.accounts) d.accounts = [];
+    if (!d.run) d.run = { running: false, paused: false, since: 0 };
+    if (typeof d.key !== 'string') d.key = '';
+    return d;
+  }
+  function dayStart(t) { var d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }
+  function wtotals(d) {
+    var names = ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'], bars = [];
+    for (var i = 0; i < 7; i++) bars.push({ v: 0, d: names[i] });
+    var t0 = dayStart(Date.now()), week = t0 - 6 * 86400000;
+    var tt = { todayCount: 0, weekCount: 0, totalCount: 0, todayEarn: 0, weekEarn: 0, totalEarn: 0, pending: 0, bars: bars };
+    (d.history || []).forEach(function (h) {
+      var t = Number(h.t) || 0, r = Number(h.reward) || 0;
+      tt.totalCount++; tt.totalEarn += r;
+      if (h.st === 'on_check') tt.pending++;
+      if (t >= week) {
+        tt.weekCount++; tt.weekEarn += r;
+        var idx = 6 - Math.round((t0 - dayStart(t)) / 86400000);
+        if (idx >= 0 && idx < 7) bars[idx].v += r;
+      }
+      if (t >= t0) { tt.todayCount++; tt.todayEarn += r; }
+    });
+    return tt;
+  }
+  function wstate() {
+    var d = wdef();
+    return {
+      ok: true, preview: false, hasKey: !!(d.key && d.key.length > 8), key: d.key,
+      settings: d.settings, accounts: d.accounts, totals: wtotals(d),
+      worker: {
+        running: !!d.run.running, paused: !!d.run.paused, note: '',
+        available: null, lastApi: d.run.lastApi || '', current: {}, queue: [],
+        slots: (d.run.slots || []).map(function (x) { return { username: x.username, until: x.until }; })
+      },
+      history: (d.history || []).slice(0, 60), today: '', now: Date.now()
+    };
+  }
+  var W_TIMER = null;
+  function actsSince(ms) {
+    var t = Date.now(), n = 0;
+    (st().history || []).forEach(function (x) { if (x.t >= t - ms) n++; });
+    return n;
+  }
+
+  var REASONS = {
+    banned: ['إنستجرام وقفت الحساب', 'الحساب مقفول من إنستجرام. امسحه من هنا وراجعه من إنستجرام.'],
+    unlinked: ['الحساب مش مربوط بالخدمة', 'أضفه تاني من pr.social وبعدها اضغط «زامن».'],
+    check_failed: ['الحساب فشل في فحص الخدمة', 'ظبط البروفايل (صورة، منشورات، متابعين حقيقيين) وبعدها أضفه تاني.'],
+    check_pending: ['الحساب مستني فحص من الخدمة', 'استنى شوية لحد ما الفحص يخلص.'],
+    not_confirmed: ['الحساب محتاج تأكيد', 'اعمل أول لايك للحساب من إنستجرام نفسه وبعدها شغّله.'],
+    limit_hour: ['خلص حد الساعة اللي انت حددته', 'استنى بداية الساعة الجديدة أو ارفع الحد من الإعدادات.'],
+    limit_day: ['خلص حد اليوم اللي انت حددته', 'استنى بكرة أو ارفع الحد من الإعدادات.'],
+    account_paused: ['إنستجرام وقّفت الحساب مؤقتًا', 'سيبه يرتاح كام ساعة وبعدها شغّله تاني.'],
+    account_limit: ['إنستجرام حطت حد على الحساب دلوقتي', 'استنى المدة اللي إنستجرام طلبتها وبعدها شغّله.'],
+    session: ['الجلسة انتهت', 'اضغط «تسجيل الدخول من جديد» من قائمة الحساب.'],
+    offline: ['الإنترنت فصل أو الخدمة مش راضية', 'اتأكد من النت واضغط «زامن» تاني.'],
+    user: ['انت وقّفت الحساب', 'اضغط «شغّل الحساب» من قائمته لما تحب.'],
+    unknown: ['وقف بسبب غير معروف', 'جرّب «شغّل الحساب»، ولو وقف تاني امسحه وأضفه من جديد.']
+  };
+
+  function stopInfo(a) {
+    var k = a.stopReason || 'unknown';
+    if (!REASONS[k]) k = 'unknown';
+    return REASONS[k];
+  }
+
+  function clockStr(ts) {
+    var d = new Date(ts), h = d.getHours(), m = d.getMinutes();
+    var ap = h < 12 ? 'ص' : 'م', hh = h % 12; if (hh === 0) hh = 12;
+    return hh + ':' + (m < 10 ? '0' + m : m) + ' ' + ap;
+  }
+
+  function activeAccounts(s) {
+    var now = Date.now();
+    var pool = (s.accounts || []).filter(function (a) {
+      if (a.status === 'stopped') return false;
+      if (s.settings.selected && s.settings.selected.length) return s.settings.selected.indexOf(a.username) >= 0;
+      return true;
+    });
+    if (!s.run.slots) s.run.slots = [];
+    var want = Math.max(1, Math.min(s.settings.concurrency || 1, pool.length || 1));
+    var keep = [];
+    s.run.slots.forEach(function (sl) {
+      var acc = null;
+      pool.forEach(function (a) { if (a.username === sl.username) acc = a; });
+      if (!acc) return;
+      if (now < sl.until) { keep.push(sl); return; }
+      var rm = acc.restMins || s.settings.restMins || 20;
+      if (s.settings.autoRotate) rm = 5 + Math.floor(Math.random() * 11);
+      acc.restUntil = now + rm * 60000;
+    });
+    s.run.slots = keep;
+    var used = keep.map(function (x) { return x.username; });
+    var cands = pool.filter(function (a) {
+      return used.indexOf(a.username) < 0 && (!a.restUntil || a.restUntil <= now);
+    });
+    var rot = s.run.rot || 0;
+    for (var i = 0; i < cands.length && s.run.slots.length < want; i++) {
+      var a2 = cands[(rot + i) % cands.length];
+      if (!a2) continue;
+      if (used.indexOf(a2.username) >= 0) continue;
+      var wm = a2.workMins || s.settings.workMins || 10;
+      if (s.settings.autoRotate) wm = 3 + Math.floor(Math.random() * 6);
+      s.run.slots.push({ username: a2.username, until: now + wm * 60000 });
+      used.push(a2.username);
+    }
+    s.run.rot = pool.length ? (rot + 1) % pool.length : 0;
+    return pool.filter(function (a) {
+      return s.run.slots.some(function (x) { return x.username === a.username; });
+    });
+  }
+
+  function slotOf(s, username) {
+    var r = null;
+    if (!s || !s.run || !s.run.slots) return r;
+    s.run.slots.forEach(function (x) { if (x.username === username) r = x; });
+    return r;
+  }
+
+  function wloop() {
+    if (W_TIMER) { clearInterval(W_TIMER); W_TIMER = null; }
+    var d = wdef();
+    if (!d.run.running) return;
+    W_TIMER = setInterval(function () {
+      var s = wdef();
+      if (!s.run.running) { clearInterval(W_TIMER); W_TIMER = null; return; }
+      if (s.run.paused || !s.settings.testMode) return;
+      var hCap = s.settings.hourlyCap || 6, dCap = s.settings.dailyCap || 60;
+      if (actsSince(3600000) >= hCap || actsSince(86400000) >= dCap) {
+        s.run.paused = true;
+        var why = actsSince(86400000) >= dCap ? 'limit_day' : 'limit_hour';
+        (s.run.slots || []).forEach(function (sl) { (s.accounts || []).forEach(function (x) { if (x.username === sl.username) x.stopReason = why; }); });
+        wset(s);
+        S.state = wstate();
+        if (S.route === 'home' || S.route === 'live' || S.route === 'history' || S.route === 'settings') render();
+        toast('وصلت للحد اللي انت حددته — وقفت. ارفع الحد أو ابدأ من جديد');
+        return;
+      }
+      var whos = activeAccounts(s);
+      var who = whos.length ? whos[0] : null;
+      if (!who) {
+        s.run.waiting = true;
+        wset(s); S.state = wstate();
+        if (S.route === 'home' || S.route === 'accounts' || S.route === 'live') render();
+        return;
+      }
+      s.run.waiting = false;
+      var acts = ['follow', 'like'];
+      whos.forEach(function (w2) {
+        var a = acts[Math.floor(Math.random() * acts.length)];
+        s.history.unshift({
+          act: a, acc: w2.username, target: a === 'like' ? '@demo_post' : '@demo_account',
+          st: 'test', reward: 0, t: Date.now()
+        });
+      });
+      s.history = s.history.slice(0, 200);
+      s.run.lastApi = Date.now();
+      wset(s);
+      S.state = wstate();
+      if (S.route === 'home' || S.route === 'live' || S.route === 'history') render();
+    }, 12000);
+  }
+  var PROXY = 'https://prsocial-proxy.elshaer-horse-12-2026.workers.dev';
+  function wapi(path, key) {
+    var url = PROXY + '/api/v1' + path + (key ? (path.indexOf('?') >= 0 ? '&' : '?') + 'api_token=' + encodeURIComponent(key) : '');
+    return fetch(url, { mode: 'cors', headers: { Accept: 'application/json' } })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var b = null;
+          try { b = JSON.parse(t); } catch (e) {}
+          if (b === null) return { ok: false, blocked: true };
+          return { ok: true, body: b };
+        });
+      })
+      .catch(function () { return { ok: false, blocked: true }; });
+  }
+  var BLOCKED = 'مش قادر أوصل للسيرفر الوسيط دلوقتي. ';
+  function webReply(method, args) {
+    args = args || {};
+    var d;
+    if (method === 'state') return Promise.resolve(wstate());
+    if (method === 'worker') return Promise.resolve(wstate().worker);
+    if (method === 'start') {
+      d = wdef();
+      if (!d.settings.testMode) {
+        return wapi('/services', d.key).then(function (r) {
+          if (r.ok && r.body && r.body.error === 'api_token_invalid') {
+            return { ok: false, message: 'المفتاح مش صح. حط مفتاح pr.social الصحيح الأول.' };
+          }
+          return { ok: false, message: 'التنفيذ الحقيقي محتاج جلسة إنستجرام، ودي بتتعمل جوه تطبيق الموبايل. في المتصفح فعّل «وضع التجربة» عشان تشوف الشاشات والسجل شغالين.' };
+        });
+      }
+      d.run.running = true; d.run.paused = false; d.run.since = Date.now();
+      wset(d); wloop();
+      return Promise.resolve(wstate());
+    }
+    if (method === 'stop') { d = wdef(); d.run.running = false; d.run.paused = false; d.assignment = null; d.queue = []; wset(d); wloop(); return Promise.resolve(wstate()); }
+    if (method === 'pause') { d = wdef(); d.run.paused = !!args.paused; wset(d); return Promise.resolve(wstate()); }
+    if (method === 'setSetting') { d = wdef(); d.settings[args.key] = args.value; wset(d); wloop(); return Promise.resolve(wstate()); }
+    if (method === 'setLimit') {
+      d = wdef();
+      var v = Math.max(1, Math.round(Number(args.value) || 1));
+      if (args.key === 'hourly') d.settings.hourlyCap = Math.min(120, v);
+      else if (args.key === 'work') d.settings.workMins = Math.min(240, v);
+      else if (args.key === 'rest') d.settings.restMins = Math.min(720, v);
+      else if (args.key === 'conc') d.settings.concurrency = Math.min(20, v);
+      else d.settings.dailyCap = Math.min(2000, v);
+      wset(d); return Promise.resolve(wstate());
+    }
+    if (method === 'setCap') {
+      d = wdef();
+      (d.accounts || []).forEach(function (a) { if (a.username === args.username) a.cap = args.value; });
+      d.settings.dailyCap = args.value; wset(d); return Promise.resolve(wstate());
+    }
+    if (method === 'clearHistory') { d = wdef(); d.history = []; wset(d); return Promise.resolve(wstate()); }
+    if (method === 'paste') {
+      if (navigator.clipboard && navigator.clipboard.readText) {
+        return navigator.clipboard.readText().then(function (t) { return { ok: !!t, text: t || '' }; }).catch(function () { return { ok: false }; });
+      }
+      return Promise.resolve({ ok: false });
+    }
+    if (method === 'verifyKey') {
+      var k = String(args.key || '').trim();
+      d = wdef();
+      if (!k) return Promise.resolve({ ok: false, message: 'حط المفتاح الأول' });
+      return wapi('/services', k).then(function (r) {
+        var d2 = wdef();
+        if (r.blocked) {
+          d2.key = k; wset(d2);
+          return { ok: false, saved: true, state: wstate(), message: 'المفتاح اتحفظ على الجهاز. ' + BLOCKED + 'التحقق الحقيقي محتاج سيرفر صغير.' };
+        }
+        if (r.body && r.body.error) return { ok: false, message: 'المفتاح مش راضي يشتغل: ' + r.body.error };
+        if (!r.body || !(r.body.services || r.body.ok || Array.isArray(r.body))) return { ok: false, message: 'رد غير متوقع من pr.social' };
+        d2.key = k; wset(d2);
+        return { ok: true, state: wstate() };
+      });
+    }
+    if (method === 'syncAccounts') {
+      d = wdef();
+      if (!d.key) return Promise.resolve({ ok: false, message: 'حط مفتاح pr.social الأول.' });
+      return wapi('/accounts', d.key).then(function (r) {
+        if (!r.ok) return { ok: false, message: BLOCKED + 'جرب تاني بعد شوية.' };
+        if (r.body && r.body.error) return { ok: false, message: 'مش قادر أزامن: ' + r.body.error };
+        var list = (r.body && (r.body.accounts || r.body.data)) || [];
+        if (!Array.isArray(list)) return { ok: false, message: 'رد غير متوقع من pr.social' };
+        var d2 = wdef();
+        d2.accounts = list.map(function (a) {
+          var u = typeof a === 'string' ? a : (a.username || a.account || a.name || '');
+          var acc = { username: String(u).replace(/^@/, ''), status: 'connected', cap: (a && a.cap) || d2.settings.dailyCap || 80 };
+          if (a && typeof a === 'object') {
+            acc.pStatus = a.status || '';
+            acc.checkStatus = a.check_status || '';
+            if (a.status === 'banned') { acc.status = 'stopped'; acc.stopReason = 'banned'; }
+            else if (a.status === 'unlinked') { acc.status = 'stopped'; acc.stopReason = 'unlinked'; }
+            else if (a.check_status === 'failed') { acc.status = 'stopped'; acc.stopReason = 'check_failed'; }
+            else if (a.check_status === 'pending') { acc.status = 'stopped'; acc.stopReason = 'check_pending'; }
+          }
+          return acc;
+        }).filter(function (a) { return !!a.username; });
+        wset(d2);
+        return wstate();
+      });
+    }
+    if (method === 'addAccount' || method === 'relogin') {
+      return Promise.resolve({ ok: false, message: 'تسجيل دخول إنستجرام مش ممكن من المتصفح: إنستجرام مش بيسمح لموقع تاني يقرا الجلسة. ده بيتم جوه التطبيق على الموبايل.' });
+    }
+    if (method === 'setPhoto') {
+      d = wdef();
+      (d.accounts || []).forEach(function (a) { if (a.username === args.username) a.photo = args.photo || ''; });
+      wset(d); return Promise.resolve(wstate());
+    }
+    if (method === 'removeAccount') {
+      d = wdef(); d.accounts = (d.accounts || []).filter(function (a) { return a.username !== args.username; });
+      wset(d); return Promise.resolve(wstate());
+    }
+    if (method === 'setAccountStatus') {
+      d = wdef();
+      (d.accounts || []).forEach(function (a) {
+        if (a.username !== args.username) return;
+        a.status = args.status;
+        if (args.status === 'stopped') a.stopReason = a.stopReason || 'user';
+        else a.stopReason = '';
+      });
+      wset(d); return Promise.resolve(wstate());
+    }
+    return Promise.resolve({ ok: false, message: 'مش متاح في المتصفح' });
+  }
+
+  var EN = {"الرئيسية": "Home", "الحسابات": "Accounts", "التنفيذ": "Running", "السجل والأرباح": "History & earnings", "السجل": "History", "الإعدادات": "Settings", "معاينة الشكل": "Design preview", "دي معاينة للشكل.": "This is a design preview.", "دي معاينة للشكل": "This is a design preview", "الشاشات فاضية عن قصد، والتنفيذ والأرباح بيشتغلوا جوه التطبيق.": "Screens are empty on purpose. Running and earnings happen inside the app.", "نزّل التطبيق": "Download app", "إغلاق": "Close", "الرصيد": "Balance", "لسه مفيش أرباح": "No earnings yet", "ابدأ التنفيذ": "Start running", "وقّف التنفيذ": "Stop", "حسابات شغالة": "Active accounts", "فعل النهاردة": "Actions today", "مهمة متاحة": "Tasks available", "آخر نشاط": "Recent activity", "مفيش نشاط لسه": "No activity yet", "أول فعل ينفّذه التطبيق هيظهر هنا بوقته وحسابه.": "The first action the app runs shows here with its time and account.", "مفيش حسابات لسه": "No accounts yet", "مفيش حسابات متضافة": "No accounts added", "ضيف حساب إنستجرام، سجّل الدخول مرة واحدة، وبعدها التطبيق يشتغل عليه لوحده.": "Add an Instagram account, sign in once, and the app runs on it by itself.", "ضيف حساب إنستجرام": "Add Instagram account", "كل حساب محتاج تسجيل دخول مرة واحدة بس. لو إنستجرام فصل الجلسة، الحساب يظهر «محتاج دخول» ويقف لحد ما تدخل تاني.": "Each account needs one sign-in. If Instagram ends the session, the account shows \"needs sign-in\" and waits until you sign in again.", "التنفيذ واقف": "Not running", "مش شغال دلوقتي": "Not running right now", "الطابور فاضي": "Queue is empty", "الطابور": "Queue", "الأفعال اللي بتتنفذ بتظهر هنا بالترتيب.": "Actions appear here in order as they run.", "أول ما تبدأ، التطبيق يسحب المهام وينفذها على حساباتك.": "Once you start, the app pulls tasks and runs them on your accounts.", "أرباح الأسبوع": "This week", "مفيش بيانات لسه. أول ما الحساب يشتغل، أرباح الأسبوع هتظهر هنا.": "No data yet. Once an account runs, weekly earnings show here.", "الأفعال": "Actions", "الكل": "All", "متابعة": "Follow", "لايك": "Like", "مفيش أفعال النهاردة": "No actions today", "كل فعل يتنفذ بيتسجل هنا بالمبلغ والحساب والوقت.": "Every action is logged here with its amount, account and time.", "كل فعل اتنفذ وكل مليم دخل": "Every action and every cent earned", "السرعة والحدود والمفتاح": "Speed, limits and key", "سرعة التنفيذ": "Speed", "فاصل 15 ثانية بين كل فعل عشان الحساب ميتقفلش": "15s gap between actions so the account stays safe", "فاصل 30 ثانية بين كل فعل عشان الحساب ميتقفلش": "30s gap between actions so the account stays safe", "فاصل 60 ثانية بين كل فعل عشان الحساب ميتقفلش": "60s gap between actions so the account stays safe", "هادية": "Slow", "عادية": "Normal", "سريعة": "Fast", "الحد اليومي لكل حساب": "Daily limit per account", "مفيش حسابات": "No accounts", "ضيف حساب الأول عشان تحدد حده اليومي.": "Add an account first to set its daily limit.", "عام": "General", "وضع التجربة": "Test mode", "يجرب المهام من غير أفعال حقيقية": "Runs tasks without real actions", "التنبيهات": "Alerts", "قولي لو حساب وقف أو الجلسة خلصت": "Tell me if an account stops or a session ends", "مفتاح pr.social": "pr.social key", "مش متسجل": "Not saved", "متسجل على الجهاز": "Saved on this device", "تغيير": "Change", "زامن الحسابات": "Sync accounts", "يقرأ الحسابات والحدود من pr.social": "Reads accounts and limits from pr.social", "الآن": "Now", "مسح السجل": "Clear history", "يمسح الأفعال المسجلة على الجهاز": "Deletes actions saved on this device", "مسح": "Clear", "واقف": "Stopped", "شغال": "Running", "متوقف مؤقتاً": "Paused", "المظهر": "Appearance", "الوضع": "Theme", "فاتح أو غامق": "Light or dark", "غامق": "Dark", "فاتح": "Light", "لون التطبيق": "Accent color", "اختار اللون اللي يريحك": "Pick the color you like", "الخلفية": "Background", "شكل خلفية الشاشات": "Screen background", "اللغة": "Language", "لغة واجهة التطبيق": "App language", "العربية": "Arabic", "تدرّج": "Gradient", "بسيط": "Plain", "نقاط": "Dots", "شبكة": "Grid", "محتاج دخول": "Needs sign-in", "متصل": "Connected", "مباشر": "Live", "متوقف": "Stopped", "بينفذ دلوقتي": "Running now", "جاهز يبدأ": "Ready", "مستني مهام": "Waiting for tasks", "الحساب شغال": "Account running", "الحساب موقوف": "Account stopped", "التطبيق شغال بس مفيش مهام متاحة دلوقتي.": "The app is running but no tasks are available right now.", "ملخص شغلك النهاردة": "Your day at a glance", "شغال على حساب واحد دلوقتي": "Working on one account right now", "سجّل الدخول من جديد": "Sign in again", "وقّف الحساب": "Stop account", "شغّل الحساب": "Start account", "امسح الحساب من الجهاز": "Remove account from device", "تسجيل الدخول من جديد": "Sign in again", "الجلسة خلصت": "Session ended", "الجلسة خلصت، سجّل الدخول تاني": "Session ended, sign in again", "المفتاح شغال": "Key works", "المفتاح مش راضي يشتغل": "Key is not working", "حط المفتاح الأول": "Add the key first", "بنتأكد من المفتاح…": "Checking the key…", "بزامن الحسابات…": "Syncing accounts…", "مش قادر أزامن": "Could not sync", "اتزامنت": "Synced", "بدأ التنفيذ": "Running started", "السجل اتمسح": "History cleared", "المفتاح اتلصق": "Key pasted", "مفيش حاجة في الكليبورد": "Nothing in the clipboard", "سجّل الدخول في إنستجرام": "Sign in to Instagram", "لصق": "Paste", "تحقق وابدأ": "Verify and start", "البداية": "Start", "الصق مفتاح pr.social، والتطبيق يجيب مهامك ويشتغل عليها بحساباتك.": "Paste your pr.social key and the app fetches your tasks and runs them on your accounts.", "المفتاح بيتوصل التطبيق بـ pr.social": "The key connects the app to pr.social", "المفتاح بيتحفظ على جهازك ومش بيتبعت لحد": "The key stays on your device and is never sent anywhere", "ابدأ من مفتاحك": "Start with your key", "باقي": "left", "ساعة": "h", "دقيقة": "min", "ثانية": "s", "فشل": "Failed", "جاري": "Loading", "قبل": "ago", "مفيش حساب متوصل": "No account connected", "إصدار الصفحة": "Page build", "المفتاح بيوصل التطبيق بـ pr.social": "The key connects the app to pr.social", "المظهر والألوان": "Appearance", "الوضع واللون والخلفية واللغة": "Theme, color, background and language", "لون الأزرار": "Button color", "حجم الخط": "Text size", "زوايا الكروت": "Card corners", "صغير": "Small", "متوسط": "Medium", "كبير": "Large", "حادة": "Sharp", "متوسطة": "Medium", "دائرية": "Round", "أسود": "Black", "رمادي غامق": "Dark gray", "كحلي": "Navy", "أخضر غامق": "Dark green", "بيج": "Beige", "أبيض": "White", "طحيني": "Wheat", "لون تاني": "Custom", "أخضر": "Green", "أزرق": "Blue", "بنفسجي": "Purple", "برتقالي": "Orange", "أحمر": "Red"};
+  var ENK = Object.keys(EN).sort(function (a, b) { return b.length - a.length; });
+  function tr(s) {
+    if (P.lang !== 'en' || !s) return s;
+    for (var i = 0; i < ENK.length; i++) { if (s.indexOf(ENK[i]) >= 0) s = s.split(ENK[i]).join(EN[ENK[i]]); }
+    return s;
+  }
+  function translateDom() {
+    if (P.lang !== 'en') return;
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), nodes = [], n;
+    while ((n = w.nextNode())) nodes.push(n);
+    nodes.forEach(function (node) {
+      var v = node.nodeValue;
+      if (v && /[\u0600-\u06FF]/.test(v)) node.nodeValue = tr(v);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[aria-label],[title],[placeholder]'), function (el) {
+      ['aria-label', 'title', 'placeholder'].forEach(function (a) {
+        var v = el.getAttribute(a);
+        if (v && /[\u0600-\u06FF]/.test(v)) el.setAttribute(a, tr(v));
+      });
+    });
+  }
+
+  // ---------- helpers ----------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function ic(name) {
+    return '<svg class="icon" viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor"' +
+      ' stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"' +
+      ' xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">' + (I[name] || '') + '</svg>';
+  }
+  function money(v) { return '$' + (Math.round((Number(v) || 0) * 100) / 100).toFixed(2); }
+  function hasMoney(v) { return Number(v) > 0; }
+  function ago(ts) {
+    if (!ts) return '';
+    var d = Date.now() - ts;
+    if (d < 60000) return 'قبل ' + Math.max(1, Math.round(d / 1000)) + ' ثانية';
+    if (d < 3600000) return 'قبل ' + Math.round(d / 60000) + ' دقيقة';
+    if (d < 86400000) return 'قبل ' + Math.round(d / 3600000) + ' ساعة';
+    return 'قبل ' + Math.round(d / 86400000) + ' يوم';
+  }
+  function hhmm(ts) {
+    try { return new Date(ts).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' }); }
+    catch (e) { return ''; }
+  }
+  function actLabel(a) { return a === 'like' ? 'لايك' : 'متابعة'; }
+  function openBrowser() {
+    var url = 'https://www.instagram.com/';
+    if (IS_APP) {
+      try {
+        if (window.Android && typeof window.Android.openBrowser === 'function') { window.Android.openBrowser(url); return; }
+      } catch (e) {}
+    }
+    var w = null;
+    try { w = window.open(url, '_blank', 'noopener'); } catch (e) {}
+    if (!w) toast('المتصفح منع فتح النافذة — دوس على «المتصفح» تاني');
+    else toast('فتحت إنستجرام في تاب جديد');
+  }
+
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove('on'); }, 2600);
+  }
+  function st() { return S.state || wstate(); }
+  function accounts() { return st().accounts || []; }
+  function totals() { return st().totals || {}; }
+  function worker() { return st().worker || {}; }
+  function settings() { return st().settings || {}; }
+  function connected() { return accounts().filter(function (a) { return a.status === 'connected'; }).length; }
+
+  function empty(iconName, title, desc, action) {
+    return '<div class="empty"><div class="ic">' + ic(iconName) + '</div>' +
+      '<div class="t">' + esc(title) + '</div>' +
+      '<div class="d">' + esc(desc) + '</div>' +
+      (action ? action : '') + '</div>';
+  }
+
+  function previewNote() { return ''; }
+
+
+  var PAGE_BUILD = '202701012441';
+  var AVIEW = 'main';
+  var ATRIG = null;
+  var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
+  function aval(k) {
+    if (k === 'bg') return BGNAME[P.bg] || '';
+    if (k === 'accent') return (ACCENTS[P.accent] || ACCENTS.green)[1];
+    if (k === 'size') return SIZENAME[P.size] || '';
+    if (k === 'rad') return RADNAME[P.rad] || '';
+    return P.lang === 'ar' ? 'العربية' : 'English';
+  }
+  function arowHTML(k) {
+    return '<button class="arw" data-act="amenu:open:' + k + '">' +
+      '<span class="arw-t">' + ANAME[k] + '</span>' +
+      '<span class="arw-v">' + aval(k) + '</span>' +
+      '<svg class="arw-c" viewBox="0 0 24 24"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>' +
+    '</button>';
+  }
+  function aoptHTML(k, val, label, extra, on) {
+    return '<button class="aopt' + (on ? ' on' : '') + '" data-act="' + k + ':' + val + '">' +
+      (extra || '') + '<span class="aopt-t">' + label + '</span>' +
+      '<svg class="aopt-k" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
+    '</button>';
+  }
+  function appearanceHTML() {
+    var head = '<div class="ahead">' +
+      (AVIEW === 'main'
+        ? '<div class="atitle">الإعدادات</div>'
+        : '<button class="ax" data-act="amenu:back" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>' +
+          '<div class="atitle">' + ANAME[AVIEW] + '</div>') +
+      '<button class="ax" data-act="menu:close" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
+    '</div>';
+    if (AVIEW === 'main') {
+      return head + '<div class="arows">' + arowHTML('bg') + arowHTML('accent') + arowHTML('size') + arowHTML('rad') + arowHTML('lang') + '</div>';
+    }
+    var body = '';
+    if (AVIEW === 'bg') {
+      body = Object.keys(BGS).map(function (k) {
+        var dot = k === 'custom'
+          ? '<label class="adot-wrap"><input type="color" id="bgCustom" value="' + (P.bgc || '#3a4a5a') + '"><i class="adot" style="background:' + (P.bgc || '#3a4a5a') + '"></i></label>'
+          : '<i class="adot" style="background:' + BGS[k] + '"></i>';
+        return aoptHTML('bg', k, BGNAME[k], dot, P.bg === k);
+      }).join('');
+    } else if (AVIEW === 'accent') {
+      body = Object.keys(ACCENTS).map(function (k) {
+        return aoptHTML('accent', k, ACCENTS[k][1], '<i class="adot" style="background:' + ACCENTS[k][0] + '"></i>', P.accent === k);
+      }).join('');
+    } else if (AVIEW === 'size') {
+      body = ['s', 'm', 'l'].map(function (k) { return aoptHTML('size', k, SIZENAME[k], null, P.size === k); }).join('');
+    } else if (AVIEW === 'rad') {
+      body = ['s', 'm', 'l'].map(function (k) { return aoptHTML('rad', k, RADNAME[k], null, P.rad === k); }).join('');
+    } else if (AVIEW === 'speed') {
+      var sp = settings().speed || 'normal';
+      body = [['calm', 'هادية'], ['normal', 'عادية'], ['fast', 'سريعة']].map(function (x) {
+        return aoptHTML('speed', x[0], x[1], null, sp === x[0]);
+      }).join('');
+    } else if (AVIEW === 'cap') {
+      var lst = accounts();
+      body = lst.length ? lst.map(function (a) {
+        var c = a.cap || settings().dailyCap || 80;
+        return '<div class="aopt"><span class="aopt-t">@' + esc(a.username) + '</span>' +
+          '<span class="stepper"><button data-act="cap:-" data-user="' + esc(a.username) + '">−</button>' +
+          '<b>' + c + '</b><button data-act="cap:+" data-user="' + esc(a.username) + '">+</button></span></div>';
+      }).join('') : '<div class="aopt"><span class="aopt-t">مفيش حسابات</span></div>';
+    } else {
+      body = aoptHTML('lang', 'ar', 'العربية', null, P.lang === 'ar') + aoptHTML('lang', 'en', 'English', null, P.lang === 'en');
+    }
+    return head + '<div class="aopts">' + body + '</div>';
+  }
+
+  function menuEl() { return document.getElementById('appearanceMenu'); }
+  function menuOpen() { var m = menuEl(); return !!m && m.classList.contains('on'); }
+
+  function positionMenu(trigger) {
+    var m = menuEl(), b = trigger;
+    if (b && !b.getBoundingClientRect().width) b = null;
+    var w = Math.min(300, window.innerWidth - 24);
+    var r = b ? b.getBoundingClientRect() : { top: 56, right: window.innerWidth - 12, bottom: 96, width: 0 };
+    var h = m.offsetHeight || 330;
+    var top = r.bottom + 6;
+    var left = r.right - w;
+    if (left < 12) left = 12;
+    if (left + w > window.innerWidth - 12) left = window.innerWidth - w - 12;
+    if (top + h > window.innerHeight - 12) top = Math.max(12, r.top - h - 6);
+    m.style.width = w + 'px';
+    m.style.top = top + 'px';
+    m.style.left = left + 'px';
+  }
+
+  function renderAppearance() {
+    var m = menuEl();
+    if (!m) return;
+    m.innerHTML = appearanceHTML();
+    translateDom();
+  }
+
+  function setAppearance(open, trigger) {
+    var m = menuEl();
+    if (!m) return;
+    if (open) {
+      AVIEW = 'main';
+      ATRIG = trigger || null;
+      renderAppearance();
+      m.classList.add('on');
+      positionMenu(trigger);
+    } else {
+      m.classList.remove('on');
+    }
+  }
+
+  function afterPref() {
+    applyPrefs();
+    render();
+    if (menuOpen()) { renderAppearance(); positionMenu(ATRIG); }
+  }
+
+  // ---------- screens ----------
+  function screenHome() {
+    var t = totals(), w = worker(), list = accounts(), recent = (st().history || []).slice(0, 3);
+    var running = !!w.running;
+    var html = '';
+
+    if (!st().key) {
+      html += '<div class="card" style="margin-bottom:14px">' +
+        '<div class="lab" style="color:var(--muted);font-size:12.5px">مفتاح pr.social</div>' +
+        '<div class="sub" style="margin-top:6px">المفتاح مش متسجل على الجهاز ده. حطه مرة واحدة عشان التطبيق يجيب حساباتك ويشتغل عليها.</div>' +
+        '<button class="btn" data-act="go:start" style="margin-top:12px">ابدأ من مفتاحك</button>' +
+      '</div>';
+    }
+
+    html += '<div class="card hero balance">' +
+      '<div class="lab">الرصيد</div>' +
+      '<div class="amount num">' + (hasMoney(t.totalEarn) ? money(t.totalEarn) : '<span class="dash">—</span>') + '</div>' +
+      '<div class="sub" style="font-size:12.5px">' +
+        (hasMoney(t.todayEarn) ? 'النهاردة ' + money(t.todayEarn) : 'لسه مفيش أرباح') +
+      '</div>' +
+      '<div class="foot">' +
+        (running
+          ? '<button class="btn ghost" data-act="stop">' + ic('bolt') + ' وقّف التنفيذ</button>'
+          : '<button class="btn" data-act="start">' + ic('bolt') + ' ابدأ التنفيذ</button>') +
+        '<button class="btn ghost" data-act="go:history">السجل</button>' +
+      '</div>' +
+    '</div>';
+
+    var hC = settings().hourlyCap || 6, dC = settings().dailyCap || 60;
+    html += '<div class="card" style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:10px">' +
+      '<div><div class="lab" style="font-size:12px;color:var(--muted)">حدودك</div>' +
+      '<div class="sub" style="margin-top:4px">' + hC + ' في الساعة · ' + dC + ' في اليوم · النهاردة ' + actsSince(86400000) + '</div>' +
+      (worker().running && (worker().slots || []).length ? '<div class="sub" style="margin-top:4px;color:var(--green-ink);font-weight:700">شغال على ' + esc(worker().slots.map(function (x) { return '@' + x.username; }).join(' و ')) + ' لحد ' + clockStr(worker().slots[0].until) + '</div>' : '') +
+      '</div>' +
+      '<button class="btn quiet sm" data-act="go:settings">تعديل</button>' +
+    '</div>';
+
+    if (!connected()) {
+      html += '<div class="card" style="margin-top:14px">' +
+        '<div class="lab" style="font-size:12px;color:var(--muted)">دخول الحساب</div>' +
+        '<div class="sub" style="margin-top:6px">سجّل دخول إنستجرام مرة واحدة، وإحنا بنحفظ الجلسة بس — مش بنشوف ولا بنخزن الباسورد.</div>' +
+        '<button class="btn" data-act="go:login" style="margin-top:12px">دخول الحساب</button>' +
+      '</div>';
+    }
+
+    html += '<div class="stats">' +
+      '<div class="stat"><div class="v num">' + connected() + '/' + list.length + '</div><div class="k">حسابات شغالة</div></div>' +
+      '<div class="stat"><div class="v num">' + (t.todayCount || 0) + '</div><div class="k">فعل النهاردة</div></div>' +
+      '<div class="stat"><div class="v num">' + (w.available == null ? '—' : w.available) + '</div><div class="k">مهمة متاحة</div></div>' +
+    '</div>';
+
+    html += '<div class="section"><div class="h2">آخر نشاط</div>' +
+      (recent.length ? '<button class="btn quiet sm" data-act="go:history">الكل</button>' : '') + '</div>';
+
+    if (!recent.length) {
+      html += '<div class="rows">' + empty('clock', 'مفيش نشاط لسه', 'أول فعل ينفّذه التطبيق هيظهر هنا بوقته وحسابه.') + '</div>';
+    } else {
+      html += '<div class="rows">' + recent.map(rowHtml).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function rowHtml(h) {
+    var like = h.act === 'like';
+    var ok = h.st === 'ok' || h.st === 'on_check';
+    var meta = '@' + esc(h.acc || '') + ' · <span class="ltr">' + hhmm(h.t) + '</span>';
+    if (h.st === 'on_check') meta += ' · لسه بتتأكد';
+    if (h.st === 'test') meta += ' · تجربة';
+    if (h.st === 'err') meta += ' · ' + esc(h.err || 'فشل');
+    return '<div class="row">' +
+      '<div class="ico">' + ic(like ? 'heart' : 'follow') + '</div>' +
+      '<div class="body"><div class="t1">' + actLabel(h.act) + ' <span class="ltr">' + esc(h.target || '') + '</span></div>' +
+      '<div class="t2">' + meta + '</div></div>' +
+      '<div class="amt ' + (ok ? '' : 'off') + '">' + (h.st === 'test' ? 'تجربة' : (ok ? '+' + money(h.reward) : '—')) + '</div>' +
+    '</div>';
+  }
+
+  function screenAccounts() {
+    var list = accounts();
+    var html = '';
+
+    if (!list.length) {
+      html += '<div class="card">' + empty('users', 'مفيش حسابات لسه',
+        'ضيف حساب إنستجرام، سجّل الدخول مرة واحدة، وبعدها التطبيق يشتغل عليه لوحده.',
+        '<button class="btn" data-act="add">' + ic('plus') + ' ضيف حساب إنستجرام</button>' +
+        '<button class="btn quiet" data-act="sync" style="margin-top:10px">زامن الحسابات من pr.social</button>') + '</div>';
+      html += '<div class="card plain" style="margin-top:14px">' +
+        '<div class="sub">كل حساب محتاج تسجيل دخول مرة واحدة بس. لو إنستجرام فصل الجلسة، الحساب يظهر «محتاج دخول» ويقف لحد ما تدخل تاني.</div></div>';
+      return html;
+    }
+
+    html += '<div class="section"><div class="h2">' + list.length + ' حسابات · ' + (worker().running ? (worker().slots || []).length : 0) + ' شغالين</div>' +
+      '<span style="display:flex;gap:8px"><button class="btn quiet sm" data-act="sync">زامن</button>' +
+      '<button class="btn quiet sm" data-act="add">' + ic('plus') + ' ضيف</button></span></div>';
+
+    list.forEach(function (a) {
+      var cap = a.cap || settings().dailyCap || 80;
+      var used = a.todayCount || 0;
+      var pct = Math.min(100, Math.round(used * 100 / Math.max(1, cap)));
+      var tag = a.status === 'connected' ? '<span class="tag ok">متصل</span>'
+        : (a.status === 'needs_login' ? '<span class="tag warn">محتاج دخول</span>' : '<span class="tag warn">الحساب متوقف</span>');
+      var meta = a.status === 'needs_login' ? 'الجلسة خلصت، سجّل الدخول تاني'
+        : (a.status === 'stopped' ? (a.lastError || 'متوقف — مش هيشتغل لحد ما تشغله')
+          : (a.lastActionAt ? 'آخر فعل ' + ago(a.lastActionAt) : 'جاهز يبدأ'));
+      var actv = slotOf(worker(), a.username), nowT = Date.now(), turn = '';
+      var stopTxt = '';
+      if (a.status === 'stopped') {
+        var si = stopInfo(a);
+        stopTxt = '<div style="margin-top:8px"><div style="font-size:13px;font-weight:800;color:var(--warn,#e0a800)">' + esc(si[0]) + '</div>' +
+          '<div class="sub" style="font-size:12px;margin-top:2px">' + esc(si[1]) + '</div></div>';
+      }
+      if (a.status === 'stopped') {
+        turn = '';
+      } else if (worker().running) {
+        if (actv && actv.username === a.username && nowT < actv.until) turn = 'شغال دلوقتي — لحد ' + clockStr(actv.until);
+        else if (a.restUntil && a.restUntil > nowT) turn = 'مستريح لحد ' + clockStr(a.restUntil);
+        else turn = 'مستني دوره';
+      }
+
+      html += '<div class="card acc" data-act="menu" data-user="' + esc(a.username) + '">' +
+        '<div class="top">' +
+          '<div class="avatar">' + (a.photo ? '<img src="' + esc(a.photo) + '" alt="">' : '<span>' + esc((a.username || '?').charAt(0).toUpperCase()) + '</span>') + '</div>' +
+          '<div class="who"><div class="name">@' + esc(a.username) + '</div><div class="meta">' + esc(meta) + '</div>' +
+            (turn ? '<div class="meta" style="color:var(--green-ink);font-weight:700">' + esc(turn) + '</div>' : '') + '</div>' +
+          stopTxt +
+          tag +
+        '</div>' +
+        '<div class="progress"><span class="n">' + used + ' / ' + cap + '</span><div class="bar"><i style="width:' + pct + '%"></i></div></div>' +
+      '</div>';
+    });
+    return html;
+  }
+
+  function screenLive() {
+    var w = worker(), cur = w.current || {}, q = w.queue || [], running = !!w.running;
+    var html = '';
+
+    html += '<div class="card hero">';
+    if (running && cur.account) {
+      html += '<div class="top" style="display:flex;align-items:center;gap:12px">' +
+        '<div class="avatar"><span>' + esc((cur.account || '?').charAt(0).toUpperCase()) + '</span></div>' +
+        '<div style="flex:1"><div class="name">@' + esc(cur.account) + '</div><div class="meta">بينفذ دلوقتي</div></div>' +
+        '<span class="tag ok">مباشر</span></div>' +
+        '<div style="margin:18px 0 10px;font-size:15px;font-weight:800">' + actLabel(cur.action) + ' <span class="ltr">' + esc(cur.target || '') + '</span></div>' +
+        '<div class="progress" style="margin-top:0"><span class="n">' + (cur.progress || 0) + '%</span><div class="bar"><i style="width:' + (cur.progress || 0) + '%"></i></div></div>' +
+        '<div class="tiny" style="margin-top:10px">باقي ' + (cur.nextIn || 0) + ' ثانية للفعل اللي بعده</div>';
+    } else {
+      html += empty('bolt', running ? 'مستني مهام' : 'التنفيذ واقف',
+        running ? 'التطبيق شغال بس مفيش مهام متاحة دلوقتي.' : 'أول ما تبدأ، التطبيق يسحب المهام وينفذها على حساباتك.',
+        running ? '' : '<button class="btn" data-act="start">' + ic('bolt') + ' ابدأ التنفيذ</button>');
+    }
+    html += '</div>';
+
+    html += '<div class="section"><div class="h2">الطابور</div></div>';
+    if (!q.length) {
+      html += '<div class="rows">' + empty('clock', 'الطابور فاضي', 'الأفعال اللي بتتنفذ بتظهر هنا بالترتيب.') + '</div>';
+    } else {
+      html += '<div class="rows">' + q.map(function (item) {
+        var tag = item.state === 'تم' ? 'ok' : (item.state === 'جاري' ? 'warn' : '');
+        return '<div class="row"><div class="ico">' + ic(item.action === 'like' ? 'heart' : 'follow') + '</div>' +
+          '<div class="body"><div class="t1">' + actLabel(item.action) + ' <span class="ltr">' + esc(item.target || '') + '</span></div>' +
+          '<div class="t2">@' + esc(item.account || '') + '</div></div>' +
+          '<span class="tag ' + tag + '">' + esc(item.state) + '</span></div>';
+      }).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function screenHistory() {
+    var t = totals(), bars = t.bars || [];
+    var items = (st().history || []).filter(function (h) { return S.filter === 'all' || h.act === S.filter; });
+    var max = 0.0001;
+    bars.forEach(function (b) { if (b.v > max) max = b.v; });
+    var best = -1;
+    bars.forEach(function (b, i) { if (b.v > 0 && (best < 0 || b.v > bars[best].v)) best = i; });
+
+    var html = '';
+
+    html += '<div class="card hero">' +
+      '<div class="lab" style="font-size:12.5px;color:var(--muted)">أرباح الأسبوع</div>' +
+      '<div class="amount num" style="font-size:38px;font-weight:900;letter-spacing:-1.2px;margin-top:6px">' +
+        (hasMoney(t.weekEarn) ? money(t.weekEarn) : '<span class="dash">—</span>') + '</div>' +
+      (hasMoney(t.weekEarn)
+        ? '<div class="chart">' + bars.map(function (b, i) {
+            var h = Math.max(4, Math.round((b.v / max) * 80));
+            return '<div class="b ' + (i === best ? 'on' : '') + '"><i style="height:' + h + 'px"></i><span>' + esc(b.d) + '</span></div>';
+          }).join('') + '</div>'
+        : '<div class="sub" style="margin-top:12px;font-size:12.5px">مفيش بيانات لسه. أول ما الحساب يشتغل، أرباح الأسبوع هتظهر هنا.</div>') +
+    '</div>';
+
+    html += '<div class="section"><div class="h2">الأفعال</div>' +
+      '<div class="filters">' +
+        '<button data-act="filter:all" class="' + (S.filter === 'all' ? 'on' : '') + '">الكل</button>' +
+        '<button data-act="filter:follow" class="' + (S.filter === 'follow' ? 'on' : '') + '">متابعة</button>' +
+        '<button data-act="filter:like" class="' + (S.filter === 'like' ? 'on' : '') + '">لايك</button>' +
+      '</div></div>';
+
+    if (!items.length) {
+      html += '<div class="rows">' + empty('clock', 'مفيش أفعال النهاردة', 'كل فعل يتنفذ بيتسجل هنا بالمبلغ والحساب والوقت.') + '</div>';
+    } else {
+      html += '<div class="rows">' + items.map(rowHtml).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function screenSettings() {
+    var s = settings(), list = accounts();
+    var speed = s.speed || 'normal';
+    var speedName = { calm: 'هادية', normal: 'عادية', fast: 'سريعة' }[speed] || 'عادية';
+    var cap = list.length ? (list[0].cap || s.dailyCap || 80) : (s.dailyCap || 80);
+    var chev = '<svg class="arw-c" viewBox="0 0 24 24"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>';
+    var html = '';
+
+    html += '<div class="card group"><div class="gtitle">المظهر</div><div class="arows">' +
+      arowHTML('bg') + arowHTML('accent') + arowHTML('size') + arowHTML('rad') + arowHTML('lang') +
+      '</div></div>';
+
+    var hCap = s.hourlyCap || 6, dCap = s.dailyCap || 60;
+    html += '<div class="card group"><div class="gtitle">حدود الشغل (انت اللي تحددها)</div><div class="arows">' +
+      '<div class="arw"><span class="arw-t">مهام في الساعة</span><span class="stepper">' +
+        '<button data-act="lim:hourly:-">−</button><b>' + hCap + '</b><button data-act="lim:hourly:+">+</button></span></div>' +
+      '<div class="arw"><span class="arw-t">مهام في اليوم</span><span class="stepper">' +
+        '<button data-act="lim:daily:-">−</button><b>' + dCap + '</b><button data-act="lim:daily:+">+</button></span></div>' +
+      '<div class="arw"><span class="arw-t">عدد الحسابات في نفس الوقت</span><span class="stepper">' +
+        '<button data-act="lim:conc:-">−</button><b>' + (s.concurrency || 1) + '</b><button data-act="lim:conc:+">+</button></span></div>' +
+      '<button class="arw" data-act="toggle:autoRotate"><span class="arw-t">توزيع تلقائي</span>' +
+        '<span class="arw-v">' + (s.autoRotate ? 'شغال — بيغيّر بين الحسابات لوحده' : 'مقفول — انت اللي تحدد') + '</span>' + chev + '</button>' +
+      '<div class="arw"><span class="arw-t">مدة شغل الحساب (دقيقة)</span><span class="stepper">' +
+        '<button data-act="lim:work:-">−</button><b>' + (s.workMins || 10) + '</b><button data-act="lim:work:+">+</button></span></div>' +
+      '<div class="arw"><span class="arw-t">مدة الراحة (دقيقة)</span><span class="stepper">' +
+        '<button data-act="lim:rest:-">−</button><b>' + (s.restMins || 20) + '</b><button data-act="lim:rest:+">+</button></span></div>' +
+      '<div class="sub" style="font-size:12px;padding:12px 6px 4px">' + ((s.concurrency||1) > 1 ? ((s.concurrency||1) + ' حسابات بيشتغلوا في نفس الوقت، وكل واحد فيهم ليه دوره وراحته.') : 'حساب واحد بيشتغل في نفس الوقت، وبعدها يرتاح ويدخل اللي بعده.') + '<br>آخر ساعة: ' + actsSince(3600000) + ' مهمة · النهاردة: ' + actsSince(86400000) + ' مهمة</div>' +
+      '</div></div>';
+
+    if (list.length) {
+      var sel = s.selected || [];
+      html += '<div class="card group"><div class="gtitle">الحسابات اللي تشتغل</div><div class="arows">' +
+        list.map(function (a) {
+          var on = !sel.length || sel.indexOf(a.username) >= 0;
+          return '<button class="arw" data-act="sel:' + esc(a.username) + '"><span class="arw-t">@' + esc(a.username) + '</span>' +
+            '<span class="arw-v" style="color:' + (on ? 'var(--green-ink)' : 'var(--muted)') + '">' + (on ? 'شغال' : 'مستبعد') + '</span>' + chev + '</button>';
+        }).join('') +
+        '<div class="sub" style="font-size:12px;padding:10px 6px 2px">' + (sel.length ? 'شغالين: ' + sel.length + ' حساب' : 'كل الحسابات داخلة') + '</div>' +
+        '</div></div>';
+    }
+
+    html += '<div class="card group"><div class="gtitle">التنفيذ</div><div class="arows">' +
+      '<button class="arw" data-act="amenu:open:speed"><span class="arw-t">سرعة التنفيذ</span>' +
+        '<span class="arw-v">' + speedName + '</span>' + chev + '</button>' +
+      (list.length ? '<button class="arw" data-act="amenu:open:cap"><span class="arw-t">الحد اليومي</span>' +
+        '<span class="arw-v">' + cap + '</span>' + chev + '</button>' : '') +
+      '<button class="arw" data-act="changeKey"><span class="arw-t">مفتاح pr.social</span>' +
+        '<span class="arw-v">' + (st().hasKey ? 'متسجل' : 'مش متسجل') + '</span>' + chev + '</button>' +
+      '</div></div>';
+
+    html += '<div class="card acts">' +
+      '<div class="actsrow">' +
+        '<button class="pill2" data-act="sync">زامن الحسابات</button>' +
+        '<button class="pill2" data-act="clearHistory">مسح السجل</button>' +
+      '</div>' +
+      '<div class="build">إصدار الصفحة ' + PAGE_BUILD + '</div>' +
+    '</div>';
+    return html;
+  }
+
+  function screenLogin() {
+    var row = function (k, v) {
+      return '<div style="display:flex;justify-content:space-between;gap:12px;padding:10px 2px;border-bottom:1px solid rgba(255,255,255,.06)">' +
+        '<b style="font-size:13px">' + k + '</b><span style="font-size:13px;color:var(--muted)">' + v + '</span></div>';
+    };
+    return '<div class="keywrap">' +
+      '<div class="mark"><img src="icon-192.png" alt="" width="62" height="62"></div>' +
+      '<h2>دخول الحساب</h2>' +
+      '<p class="sub">التسجيل بيتم في صفحة إنستجرام نفسها، مش عندنا.</p>' +
+      '<div class="card" style="text-align:start">' +
+        row('الباسورد', 'مش بنشوفه ومش بنخزنه') +
+        row('اللي بنحفظه', 'الجلسة على الجهاز بس') +
+        row('أول مرة', 'ممكن إنستجرام يطلب كود تأكيد') +
+      '</div>' +
+      '<button class="btn block" data-act="igopen" style="margin-top:14px">افتح إنستجرام وسجّل الدخول</button>' +
+      '<button class="btn ghost block" data-act="igdoney" style="margin-top:10px">تمام، دخلت</button>' +
+      '<div class="sub" style="font-size:12px;margin-top:12px">في تطبيق الموبايل الشاشة دي بتفتح إنستجرام جوّه التطبيق والجلسة تفضل محفوظة. في المتصفح بنفتحه في تاب جديد.</div>' +
+    '</div>';
+  }
+
+  function screenStart() {
+    return '<div class="keywrap">' +
+      '<div class="mark"><img src="icon-192.png" alt="" width="62" height="62"></div>' +
+      '<h2>ابدأ من مفتاحك</h2>' +
+      '<p class="sub">الصق مفتاح pr.social، والتطبيق يجيب مهامك ويشتغل عليها بحساباتك.</p>' +
+      '<div class="card">' +
+        '<div class="lab" style="font-size:12.5px;color:var(--muted);margin-bottom:9px">مفتاح pr.social</div>' +
+        '<div class="field">' +
+          '<input id="keyInput" type="text" dir="ltr" placeholder="prsa_..." autocomplete="off" spellcheck="false" value="' + esc(st().key || '') + '">' +
+          '<button class="paste" data-act="paste">لصق</button>' +
+        '</div>' +
+        '<div class="assure"><svg viewBox="0 0 24 24"><path d="M4.5 12.5 9 17l10-10.5"/></svg> المفتاح بيتحفظ على جهازك ومش بيتبعت لحد</div>' +
+      '</div>' +
+      '<button class="btn block" data-act="verify" style="margin-top:14px">تحقق وابدأ</button>' +
+    '</div>';
+  }
+
+  function delayHint(speed) {
+    var base = 15;
+    if (speed === 'calm') base = 30;
+    if (speed === 'fast') base = 9;
+    return base + ' ثانية';
+  }
+
+  // ---------- shell ----------
+  function renderBottomNav() {
+    var el = document.getElementById('bnav');
+    if (!el) return;
+    el.innerHTML = NAV_MAIN.map(function (n) {
+      return '<a href="#" data-act="go:' + n.k + '" class="' + (S.route === n.k ? 'on' : '') + '">' +
+        ic(n.i) + '<span>' + n.t + '</span></a>';
+    }).join('');
+  }
+
+  function renderNav() {
+    var html = NAV_MAIN.map(function (n) {
+      var ac = n.k === 'browser' ? 'browser' : 'go:' + n.k;
+      return '<a href="#" data-act="' + ac + '" class="navmain' + (S.route === n.k ? ' on' : '') + '">' +
+        ic(n.i) + '<span>' + n.t + '</span></a>';
+    }).join('');
+    html += NAV.map(function (n) {
+      return '<a href="#" data-act="go:' + n.k + '" class="' + (S.route === n.k ? 'on' : '') + '">' +
+        ic(n.i) + '<span>' + n.t + '</span></a>';
+    }).join('');
+    document.getElementById('nav').innerHTML = html;
+  }
+
+  function renderHead() {
+    var w = worker();
+    var title = (TITLES[S.route] || TITLES.home)[0];
+    var sub = '';
+    var pill = null;
+
+    if (S.route === 'home') {
+      sub = IS_APP ? 'ملخص شغلك النهاردة' : '';
+      pill = w.running ? { cls: 'ok', text: w.paused ? 'متوقف مؤقتاً' : 'شغال' } : { cls: '', text: 'واقف' };
+    } else if (S.route === 'accounts') {
+      sub = accounts().length ? accounts().length + ' حسابات · ' + (w.running ? (w.slots || []).length : 0) + ' شغالين' : 'مفيش حسابات متضافة';
+      if (accounts().length) pill = { cls: 'ok', text: connected() + ' شغال' };
+    } else if (S.route === 'live') {
+      var nSlots = (w.slots || []).length;
+      sub = w.running ? (nSlots > 1 ? 'شغال على ' + nSlots + ' حسابات دلوقتي' : 'شغال على حساب واحد دلوقتي') : 'مش شغال دلوقتي';
+      pill = w.running ? { cls: 'ok', text: w.paused ? 'متوقف مؤقتاً' : 'شغال' } : { cls: '', text: 'واقف' };
+    } else if (S.route === 'history') {
+      sub = 'كل فعل اتنفذ وكل مليم دخل';
+    } else if (S.route === 'settings') {
+      var al = accounts();
+      sub = al.length ? '@' + al[0].username : 'مفيش حساب متوصل';
+    } else if (S.route === 'start') {
+      sub = 'المفتاح بيوصل التطبيق بـ pr.social';
+    }
+
+    document.getElementById('pageTitle').textContent = title;
+    document.getElementById('pageSub').textContent = sub;
+    var p = document.getElementById('pagePill');
+    if (pill) {
+      p.className = 'pill show ' + (pill.cls || '');
+      p.innerHTML = '<span class="dot"></span>' + esc(pill.text);
+    } else {
+      p.className = 'pill';
+      p.innerHTML = '';
+    }
+  }
+
+  function render() {
+    if (!S.route) S.route = IS_APP ? 'home' : 'home';
+    var fn = { home: screenHome, accounts: screenAccounts, live: screenLive, history: screenHistory, settings: screenSettings, start: screenStart, login: screenLogin }[S.route] || screenHome;
+    document.getElementById('view').innerHTML = fn();
+    renderNav();
+    renderBottomNav();
+    renderHead();
+    translateDom();
+  }
+
+  function openDrawer(open) {
+    document.getElementById('sidebar').classList.toggle('open', open);
+    document.getElementById('scrim').classList.toggle('on', open);
+  }
+
+  // ---------- data ----------
+  function load(keepRoute) {
+    return call('state').then(function (res) {
+      if (!res || res.ok === false) return;
+      S.state = res;
+      if (!res.hasKey && !S.route) S.route = 'start';
+      else if (!S.route) S.route = 'home';
+      if (keepRoute === undefined) keepRoute = true;
+      render();
+    });
+  }
+
+  function patch() {
+    if (!S.state) return;
+    call('worker').then(function (w) {
+      if (!w || w.ok === false) return;
+      S.state.worker = w;
+      if (S.route === 'home' || S.route === 'live') { render(); }
+    });
+  }
+
+  // ---------- events ----------
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!el) return;
+    if (el.tagName === 'A') e.preventDefault();
+    var act = el.getAttribute('data-act');
+    var user = el.getAttribute('data-user');
+
+    if (act.indexOf('go:') === 0) {
+      S.route = act.slice(3);
+      try { localStorage.setItem('prw.route', S.route); } catch (err) {}
+      openDrawer(false);
+      setAppearance(false);
+      render();
+      if (S.route === 'history') load(true);
+      return;
+    }
+    if (act === 'menu:open') {
+      var inDrawer = !!el.closest('.sidebar');
+      if (inDrawer) openDrawer(false);
+      setAppearance(!menuOpen(), inDrawer ? null : el);
+      return;
+    }
+    if (act === 'menu:close') { setAppearance(false); return; }
+    if (act.indexOf('amenu:open:') === 0) { AVIEW = act.slice(11); if (!el.closest('#appearanceMenu')) ATRIG = el; renderAppearance(); menuEl().classList.add('on'); positionMenu(ATRIG || el); return; }
+    if (act.indexOf('amenu:view:') === 0) { AVIEW = act.slice(11); renderAppearance(); positionMenu(ATRIG); return; }
+    if (act === 'amenu:back') { AVIEW = 'main'; renderAppearance(); positionMenu(ATRIG); return; }
+    if (act.indexOf('accent:') === 0) { P.accent = act.slice(7); AVIEW = 'main'; savePrefs(); afterPref(); return; }
+    if (act.indexOf('bg:') === 0) { P.bg = act.slice(3); AVIEW = 'main'; savePrefs(); afterPref(); return; }
+    if (act.indexOf('size:') === 0) { P.size = act.slice(5); AVIEW = 'main'; savePrefs(); afterPref(); return; }
+    if (act.indexOf('rad:') === 0) { P.rad = act.slice(4); AVIEW = 'main'; savePrefs(); afterPref(); return; }
+    if (act.indexOf('lang:') === 0) { P.lang = act.slice(5); AVIEW = 'main'; savePrefs(); afterPref(); return; }
+    if (act === 'browser') { openBrowser(); return; }
+    if (act === 'start') {
+      if (!settings().accepted) { showWarn(); return; }
+      call('start').then(function (r) { if (r && r.ok === false) { toast(r.message || 'مش قادر يبدأ'); return; } toast('بدأ التنفيذ'); load(true); });
+      return;
+    }
+    if (act === 'stop') { call('stop').then(function (r) { if (r && r.ok === false) { toast(r.message || 'مش قادر يوقف'); return; } toast('وقّف التنفيذ'); load(true); }); return; }
+    if (act === 'pause') { call('pause', { paused: !worker().paused }).then(function () { load(true); }); return; }
+    if (act === 'add') { call('addAccount').then(function (r) { if (r && r.ok === false) { toast(r.message); return; } toast('سجّل الدخول في إنستجرام'); }); return; }
+    if (act === 'login') { call('relogin', { username: user }).then(function (r) { if (r && r.ok === false) { toast(r.message); return; } toast('سجّل الدخول من جديد'); }); return; }
+    if (act === 'paste') {
+      call('paste').then(function (r) {
+        if (r && r.ok && r.text) { var i = document.getElementById('keyInput'); if (i) i.value = r.text; toast('المفتاح اتلصق'); }
+        else toast('مفيش حاجة في الكليبورد');
+      });
+      return;
+    }
+    if (act === 'verify') {
+      var inp = document.getElementById('keyInput');
+      var key = inp ? inp.value.trim() : '';
+      if (!key) { toast('حط المفتاح الأول'); return; }
+      toast('بنتأكد من المفتاح…');
+      call('verifyKey', { key: key }).then(function (r) {
+        if (r && r.ok) {
+          S.state = r.state; render();
+          toast('المفتاح شغال — بجيب حساباتك…');
+          call('syncAccounts').then(function (res) {
+            if (res && res.ok === false) { toast(res.message || 'مش قادر أزامن'); S.route = accounts().length ? 'home' : 'accounts'; render(); return; }
+            if (res && res.accounts) {
+              S.state = res;
+              S.route = res.accounts.length ? 'home' : 'accounts'; render();
+              toast(res.accounts.length ? 'المفتاح شغال — ' + res.accounts.length + ' حساب متزامن' : 'المفتاح شغال — مفيش حسابات مربوطة');
+              return;
+            }
+            S.route = accounts().length ? 'home' : 'accounts'; render();
+          });
+          return;
+        }
+        if (r && r.saved && r.state) { S.state = r.state; render(); }
+        toast((r && r.message) || 'المفتاح مش راضي يشتغل');
+      });
+      return;
+    }
+    if (act === 'igopen') { window.open('https://www.instagram.com/accounts/login/', '_blank', 'noopener'); toast('سجّل الدخول في إنستجرام'); return; }
+    if (act === 'igdoney') { toast('تمام — الجلسة بتتحفظ على الجهاز'); S.route = 'home'; render(); return; }
+    if (act === 'changeKey') { S.route = 'start'; openDrawer(false); render(); return; }
+    if (act === 'sync') {
+      toast('بزامن الحسابات…');
+      call('syncAccounts').then(function (res) { if (res && res.ok === false) { toast(res.message || 'مش قادر أزامن'); return; } if (res && res.accounts) { S.state = res; render(); toast('اتزامنت'); } else toast('مش قادر أزامن'); });
+      return;
+    }
+    if (act.indexOf('sel:') === 0) {
+      var uname = act.slice(4);
+      var curSel = (settings().selected || []).slice();
+      var allNames = accounts().map(function (a) { return a.username; });
+      if (!curSel.length) curSel = allNames.slice();
+      var ix = curSel.indexOf(uname);
+      if (ix >= 0) curSel.splice(ix, 1); else curSel.push(uname);
+      if (curSel.length === allNames.length) curSel = [];
+      call('setSetting', { key: 'selected', value: curSel }).then(function () { load(true); });
+      return;
+    }
+    if (act.indexOf('lim:') === 0) {
+      var lp = act.split(':'), lk = lp[1], dir = lp[2];
+      var cur = lk === 'conc' ? (settings().concurrency || 1)
+        : lk === 'hourly' ? (settings().hourlyCap || 6)
+        : lk === 'work' ? (settings().workMins || 10)
+        : lk === 'rest' ? (settings().restMins || 20)
+        : (settings().dailyCap || 60);
+      var stepN = lk === 'daily' ? 5 : (lk === 'hourly' || lk === 'conc' ? 1 : 5);
+      var nv = dir === '+' ? cur + stepN : Math.max(1, cur - stepN);
+      call('setLimit', { key: lk, value: nv }).then(function () { load(true); });
+      return;
+    }
+    if (act === 'clearHistory') { call('clearHistory').then(function () { load(true); toast('السجل اتمسح'); }); return; }
+    if (act.indexOf('speed:') === 0) { call('setSetting', { key: 'speed', value: act.slice(6) }).then(function () { load(true); }); return; }
+    if (act.indexOf('toggle:') === 0) {
+      var k = act.slice(7);
+      call('setSetting', { key: k, value: !(settings()[k] !== false) }).then(function () { load(true); });
+      return;
+    }
+    if (act.indexOf('filter:') === 0) { S.filter = act.slice(7); render(); return; }
+    if (act.indexOf('cap:') === 0) {
+      var acc = accounts().filter(function (a) { return a.username === user; })[0];
+      if (!acc) return;
+      var cap = acc.cap || settings().dailyCap || 80;
+      cap = act.slice(4) === '+' ? Math.min(500, cap + 10) : Math.max(10, cap - 10);
+      call('setCap', { username: user, cap: cap }).then(function (res) { if (res && res.accounts) { S.state = res; render(); } });
+      return;
+    }
+    if (act === 'menu') { openMenu(user); return; }
+  });
+
+  document.getElementById('drawerOpen').addEventListener('click', function () { openDrawer(true); });
+  document.getElementById('drawerClose').addEventListener('click', function () { openDrawer(false); });
+  document.getElementById('scrim').addEventListener('click', function () { openDrawer(false); });
+  var bnLastY = 0, bnT = null;
+  window.addEventListener('scroll', function () {
+    var b = document.getElementById('bnav');
+    if (!b) return;
+    var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+    if (y > bnLastY + 8 && y > 80) b.classList.add('hide');
+    else if (y < bnLastY - 8) b.classList.remove('hide');
+    bnLastY = y;
+    clearTimeout(bnT);
+    bnT = setTimeout(function () { b.classList.remove('hide'); }, 320);
+  }, { passive: true });
+
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'bgCustom') {
+      P.bg = 'custom'; P.bgc = e.target.value; savePrefs();
+      applyPrefs();
+      var dot = e.target.parentNode && e.target.parentNode.querySelector('.adot');
+      if (dot) dot.style.background = e.target.value;
+      render();
+    }
+  });
+
+  document.getElementById('sheetClose').addEventListener('click', function () {
+    document.getElementById('sheet').classList.remove('on');
+  });
+  document.getElementById('sheet').addEventListener('click', function (e) {
+    if (e.target.id === 'sheet') e.currentTarget.classList.remove('on');
+  });
+
+  function pickPhoto(username) {
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      if (!f) { inp.remove(); return; }
+      var rd = new FileReader();
+      rd.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var c = document.createElement('canvas');
+          c.width = 160; c.height = 160;
+          var g = c.getContext('2d');
+          var s = Math.min(img.width, img.height);
+          g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 160, 160);
+          var url = c.toDataURL('image/jpeg', 0.82);
+          call('setPhoto', { username: username, photo: url }).then(function (res) {
+            if (res && res.accounts) { S.state = res; render(); toast('صورة الحساب اتغيرت'); }
+          });
+        };
+        img.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+      inp.remove();
+    });
+    inp.click();
+  }
+
+  function showWarn() {
+    var body = document.getElementById('sheetBody');
+    body.innerHTML = '<h3>قبل ما تبدأ</h3>' +
+      '<div class="sub" style="font-size:13px;line-height:1.75;margin:10px 0 16px">إنستجرام بتمنع الأتمتة في شروط استخدامها، وممكن توقف الحساب أو تقفله. التطبيق مش مسؤول عن أي حساب بيتوقف، والاستخدام على مسؤولية صاحب الحساب. ابدأ بحدود صغيرة.</div>' +
+      '<button class="btn block" data-sheet="accept">أوافق، ابدأ</button>' +
+      '<button class="btn quiet block" data-sheet="cancel" style="margin-top:8px">إلغاء</button>';
+    document.getElementById('sheet').classList.add('on');
+    body.querySelectorAll('[data-sheet]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var a = b.getAttribute('data-sheet');
+        document.getElementById('sheet').classList.remove('on');
+        if (a !== 'accept') return;
+        call('setSetting', { key: 'accepted', value: true }).then(function () {
+          call('start').then(function (r) {
+            if (r && r.ok === false) { toast(r.message || 'مش قادر يبدأ'); load(true); return; }
+            toast('بدأ التنفيذ'); load(true);
+          });
+        });
+      });
+    });
+  }
+
+  function openMenu(username) {
+    var acc = accounts().filter(function (a) { return a.username === username; })[0];
+    if (!acc) return;
+    var stopped = acc.status === 'stopped';
+    var body = document.getElementById('sheetBody');
+    body.innerHTML = '<h3>@' + esc(username) + '</h3>' +
+      '<p class="sub" style="font-size:12.5px">' + esc(acc.status === 'needs_login' ? 'الجلسة خلصت' : (stopped ? 'الحساب موقوف' : 'الحساب شغال')) + '</p>' +
+      '<button class="btn ghost block" data-sheet="photo">صورة الحساب في التطبيق</button>' +
+      '<div class="sub" style="font-size:12px;margin:8px 2px 12px">pr.social مش بيرجّع صورة البروفايل، فاختار صورة للحساب من جهازك وتظهر هنا بشكل دائري.</div>' +
+      '<a class="btn ghost block" href="https://www.instagram.com/' + encodeURIComponent(username) + '/" target="_blank" rel="noopener">افتح الحساب على إنستجرام</a>' +
+      '<button class="btn ghost block" data-sheet="login">تسجيل الدخول من جديد</button>' +
+      '<button class="btn ghost block" data-sheet="toggle">' + (stopped ? 'شغّل الحساب' : 'وقّف الحساب') + '</button>' +
+      '<button class="btn quiet block" data-sheet="del">امسح الحساب من الجهاز</button>';
+    document.getElementById('sheet').classList.add('on');
+    body.querySelectorAll('[data-sheet]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var a = b.getAttribute('data-sheet');
+        document.getElementById('sheet').classList.remove('on');
+        if (a === 'photo') { pickPhoto(username); return; }
+        if (a === 'login') { call('relogin', { username: username }).then(function (r) { if (r && r.ok === false) { toast(r.message); return; } toast('سجّل الدخول من جديد'); }); return; }
+        if (a === 'toggle') {
+          call('setAccountStatus', { username: username, status: stopped ? 'connected' : 'stopped' })
+            .then(function (res) { if (res && res.accounts) { S.state = res; render(); } });
+          return;
+        }
+        call('removeAccount', { username: username })
+          .then(function (res) { if (res && res.accounts) { S.state = res; render(); } });
+      });
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var m = menuEl();
+    if (!m || !m.classList.contains('on')) return;
+    if (m.contains(e.target)) return;
+    if (e.target.closest && e.target.closest('[data-act="menu:open"]')) return;
+    setAppearance(false);
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setAppearance(false); });
+  window.addEventListener('resize', function () { if (menuOpen()) positionMenu(null); });
+
+  // ---------- splash ----------
+  var SP_MIN = 750;
+  var spT0 = (window.performance && performance.now) ? performance.now() : Date.now();
+  function hideSplash() {
+    var el = document.getElementById('splash');
+    if (!el || el.getAttribute('data-off')) return;
+    el.setAttribute('data-off', '1');
+    var now = (window.performance && performance.now) ? performance.now() : Date.now();
+    var wait = Math.max(0, SP_MIN - (now - spT0));
+    setTimeout(function () {
+      el.classList.add('off');
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 420);
+    }, wait);
+  }
+
+  // ---------- boot ----------
+  window.addEventListener('load', function () { setTimeout(hideSplash, 0); });
+  setTimeout(hideSplash, 5000);
+
+  try { S.route = localStorage.getItem('prw.route') || null; } catch (e) { S.route = null; }
+  var qs = (location.search.match(/[?&]route=([a-z]+)/) || [])[1];
+  if (qs) S.route = qs;
+
+  loadPrefs();
+  applyPrefs();
+
+  load(false).then(function () {
+    render();
+    hideSplash();
+    if (worker().running) wloop();
+    if (/[?&]menu=1/.test(location.search)) setAppearance(true);
+    setInterval(function () {
+      if (S.route === 'home' || S.route === 'live') patch();
+    }, 2500);
+  });
+})();
