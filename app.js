@@ -567,7 +567,7 @@
 
   function screenStart() {
     return '<div class="keywrap">' +
-      '<div class="mark"><svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg></div>' +
+      '<div class="mark"><img src="icon-192.png" alt="" width="62" height="62"></div>' +
       '<h2>ابدأ من مفتاحك</h2>' +
       '<p class="sub">الصق مفتاح pr.social، والتطبيق يجيب مهامك ويشتغل عليها بحساباتك.</p>' +
       '<div class="card">' +
@@ -841,7 +841,25 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setAppearance(false); });
   window.addEventListener('resize', function () { if (menuOpen()) positionMenu(null); });
 
+  // ---------- splash ----------
+  var SP_MIN = 750;
+  var spT0 = (window.performance && performance.now) ? performance.now() : Date.now();
+  function hideSplash() {
+    var el = document.getElementById('splash');
+    if (!el || el.getAttribute('data-off')) return;
+    el.setAttribute('data-off', '1');
+    var now = (window.performance && performance.now) ? performance.now() : Date.now();
+    var wait = Math.max(0, SP_MIN - (now - spT0));
+    setTimeout(function () {
+      el.classList.add('off');
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 420);
+    }, wait);
+  }
+
   // ---------- boot ----------
+  window.addEventListener('load', function () { setTimeout(hideSplash, 0); });
+  setTimeout(hideSplash, 5000);
+
   try { S.route = localStorage.getItem('prw.route') || null; } catch (e) { S.route = null; }
   var qs = (location.search.match(/[?&]route=([a-z]+)/) || [])[1];
   if (qs) S.route = qs;
@@ -851,6 +869,7 @@
 
   load(false).then(function () {
     render();
+    hideSplash();
     if (/[?&]menu=1/.test(location.search)) setAppearance(true);
     setInterval(function () {
       if (S.route === 'home' || S.route === 'live') patch();
