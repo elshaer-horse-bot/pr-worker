@@ -208,28 +208,55 @@
 
   var BGNAME = { glow: 'تدرّج', plain: 'بسيط', dots: 'نقاط', grid: 'شبكة' };
 
+  var AVIEW = 'main';
+  var ATRIG = null;
+  var AN = { green: 'أخضر', blue: 'أزرق', purple: 'بنفسجي', pink: 'وردي', orange: 'برتقالي', teal: 'تركواز' };
+  var ANAME = { theme: 'الوضع', accent: 'لون التطبيق', bg: 'الخلفية', lang: 'اللغة' };
+  function aval(k) {
+    if (k === 'theme') return P.theme === 'dark' ? 'غامق' : 'فاتح';
+    if (k === 'accent') return AN[P.accent] || '';
+    if (k === 'bg') return BGNAME[P.bg] || '';
+    return P.lang === 'ar' ? 'العربية' : 'English';
+  }
+  function arowHTML(k) {
+    return '<button class="arw" data-act="amenu:view:' + k + '">' +
+      '<span class="arw-t">' + ANAME[k] + '</span>' +
+      '<span class="arw-v">' + aval(k) + '</span>' +
+      '<svg class="arw-c" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>' +
+    '</button>';
+  }
+  function aoptHTML(k, val, label, extra) {
+    return '<button class="aopt' + (P[k] === val ? ' on' : '') + '" data-act="' + k + ':' + val + '">' +
+      (extra || '') + '<span class="aopt-t">' + label + '</span>' +
+      '<svg class="aopt-k" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
+    '</button>';
+  }
   function appearanceHTML() {
-    return '<div class="ahead"><div class="atitle">المظهر والألوان</div>' +
-        '<button class="ax" data-act="menu:close" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
-      '<div class="arow"><div class="alab">الوضع</div>' +
-        '<div class="seg">' +
-          '<button data-act="theme:dark" class="' + (P.theme === 'dark' ? 'on' : '') + '">غامق</button>' +
-          '<button data-act="theme:light" class="' + (P.theme === 'light' ? 'on' : '') + '">فاتح</button>' +
-        '</div></div>' +
-      '<div class="arow"><div class="alab">لون التطبيق</div></div>' +
-      '<div class="swatches">' + Object.keys(ACCENTS).map(function (k) {
-        return '<button class="sw ' + (P.accent === k ? 'on' : '') + '" data-act="accent:' + k + '" aria-label="لون ' + k + '" style="background:' + ACCENTS[k][0] + '"></button>';
-      }).join('') + '</div>' +
-      '<div class="arow"><div class="alab">الخلفية</div></div>' +
-      '<div class="bgs">' + BG.map(function (k) {
-        return '<button class="bgt ' + (P.bg === k ? 'on' : '') + '" data-act="bg:' + k + '"><i class="p-' + k + '"></i><span>' + BGNAME[k] + '</span></button>';
-      }).join('') + '</div>' +
-      '<div class="adiv"></div>' +
-      '<div class="arow"><div class="alab">اللغة</div>' +
-        '<div class="seg">' +
-          '<button data-act="lang:ar" class="' + (P.lang === 'ar' ? 'on' : '') + '">العربية</button>' +
-          '<button data-act="lang:en" class="' + (P.lang === 'en' ? 'on' : '') + '">English</button>' +
-        '</div></div>';
+    var head = '<div class="ahead">' +
+      (AVIEW === 'main'
+        ? '<div class="atitle">المظهر والألوان</div>'
+        : '<button class="ax" data-act="amenu:back" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>' +
+          '<div class="atitle">' + ANAME[AVIEW] + '</div>') +
+      '<button class="ax" data-act="menu:close" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
+    '</div>';
+    if (AVIEW === 'main') {
+      return head + '<div class="arows">' + arowHTML('theme') + arowHTML('accent') + arowHTML('bg') + arowHTML('lang') + '</div>';
+    }
+    var body = '';
+    if (AVIEW === 'theme') {
+      body = aoptHTML('theme', 'dark', 'غامق') + aoptHTML('theme', 'light', 'فاتح');
+    } else if (AVIEW === 'accent') {
+      body = Object.keys(ACCENTS).map(function (k) {
+        return aoptHTML('accent', k, AN[k], '<i class="adot" style="background:' + ACCENTS[k][0] + '"></i>');
+      }).join('');
+    } else if (AVIEW === 'bg') {
+      body = BG.map(function (k) {
+        return aoptHTML('bg', k, BGNAME[k], '<i class="aprev p-' + k + '"></i>');
+      }).join('');
+    } else {
+      body = aoptHTML('lang', 'ar', 'العربية') + aoptHTML('lang', 'en', 'English');
+    }
+    return head + '<div class="aopts">' + body + '</div>';
   }
 
   function menuEl() { return document.getElementById('appearanceMenu'); }
@@ -262,6 +289,8 @@
     var m = menuEl(), b = document.getElementById('appearanceBtn');
     if (!m) return;
     if (open) {
+      AVIEW = 'main';
+      ATRIG = trigger || null;
       renderAppearance();
       m.classList.add('on');
       positionMenu(trigger || b);
@@ -275,7 +304,7 @@
   function afterPref() {
     applyPrefs();
     render();
-    if (menuOpen()) { renderAppearance(); positionMenu(null); }
+    if (menuOpen()) { renderAppearance(); positionMenu(ATRIG); }
   }
 
   // ---------- screens ----------
@@ -615,10 +644,12 @@
       return;
     }
     if (act === 'menu:close') { setAppearance(false); return; }
-    if (act.indexOf('theme:') === 0) { P.theme = act.slice(6); savePrefs(); afterPref(); return; }
-    if (act.indexOf('accent:') === 0) { P.accent = act.slice(7); savePrefs(); afterPref(); return; }
-    if (act.indexOf('bg:') === 0) { P.bg = act.slice(3); savePrefs(); afterPref(); return; }
-    if (act.indexOf('lang:') === 0) { P.lang = act.slice(5); savePrefs(); afterPref(); return; }
+    if (act.indexOf('amenu:view:') === 0) { AVIEW = act.slice(11); renderAppearance(); positionMenu(ATRIG); return; }
+    if (act === 'amenu:back') { AVIEW = 'main'; renderAppearance(); positionMenu(ATRIG); return; }
+    if (act.indexOf('theme:') === 0) { P.theme = act.slice(6); AVIEW = 'main'; savePrefs(); afterPref(); return; }
+    if (act.indexOf('accent:') === 0) { P.accent = act.slice(7); AVIEW = 'main'; savePrefs(); afterPref(); return; }
+    if (act.indexOf('bg:') === 0) { P.bg = act.slice(3); AVIEW = 'main'; savePrefs(); afterPref(); return; }
+    if (act.indexOf('lang:') === 0) { P.lang = act.slice(5); AVIEW = 'main'; savePrefs(); afterPref(); return; }
     if (act === 'start' || act === 'stop' || act === 'pause' || act === 'add' || act === 'login' ||
         act === 'paste' || act === 'verify' || act === 'sync' || act === 'clearHistory' ||
         act === 'changeKey' || act.indexOf('speed:') === 0 || act.indexOf('toggle:') === 0 ||
