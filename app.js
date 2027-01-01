@@ -238,13 +238,14 @@
   function positionMenu(trigger) {
     var m = menuEl(), b = trigger;
     if (!b || !b.getBoundingClientRect().width) b = document.getElementById('appearanceBtn');
-    var w = Math.min(344, window.innerWidth - 24);
+    var w = Math.min(300, window.innerWidth - 24);
     var r = (b || trigger).getBoundingClientRect();
-    var top = r.bottom + 8;
-    var left = document.documentElement.getAttribute('dir') === 'ltr' ? r.right - w : r.right - w;
-    if (left < 12) left = r.left;
-    left = Math.max(12, Math.min(left, window.innerWidth - w - 12));
-    if (top + 430 > window.innerHeight) top = Math.max(12, window.innerHeight - 440);
+    var h = m.offsetHeight || 330;
+    var top = r.bottom + 6;
+    var left = r.right - w;
+    if (left < 12) left = 12;
+    if (left + w > window.innerWidth - 12) left = window.innerWidth - w - 12;
+    if (top + h > window.innerHeight - 12) top = Math.max(12, r.top - h - 6);
     m.style.width = w + 'px';
     m.style.top = top + 'px';
     m.style.left = left + 'px';
@@ -262,8 +263,8 @@
     if (!m) return;
     if (open) {
       renderAppearance();
-      positionMenu(trigger || b);
       m.classList.add('on');
+      positionMenu(trigger || b);
       if (b) b.setAttribute('aria-expanded', 'true');
     } else {
       m.classList.remove('on');
