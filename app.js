@@ -209,6 +209,8 @@
     if (!d.settings.restMins) d.settings.restMins = 20;
     if (d.settings.accepted === undefined) d.settings.accepted = false;
     if (d.settings.autoRotate === undefined) d.settings.autoRotate = false;
+    if (d.settings.concurrency === undefined) d.settings.concurrency = 1;
+    if (!Array.isArray(d.settings.selected)) d.settings.selected = [];
     if (d.settings.testMode === undefined) d.settings.testMode = true;
     if (d.settings.notifications === undefined) d.settings.notifications = true;
     if (!d.history) d.history = [];
@@ -283,35 +285,50 @@
     return hh + ':' + (m < 10 ? '0' + m : m) + ' ' + ap;
   }
 
-  function activeAccount(s) {
-    var list = (s.accounts || []).filter(function (a) { return a.status !== 'stopped'; });
-    if (!list.length) return null;
+  function activeAccounts(s) {
     var now = Date.now();
-    var act = s.run.active;
-    if (act && act.username) {
-      var cur = null;
-      for (var i = 0; i < list.length; i++) if (list[i].username === act.username) cur = list[i];
-      if (cur && now < act.until) return cur;
-      if (cur) {
-        var rm = cur.restMins || s.settings.restMins || 20;
-        if (s.settings.autoRotate) rm = 5 + Math.floor(Math.random() * 11);
-        cur.restUntil = now + rm * 60000;
-        cur.restMinsUsed = true;
-      }
+    var pool = (s.accounts || []).filter(function (a) {
+      if (a.status === 'stopped') return false;
+      if (s.settings.selected && s.settings.selected.length) return s.settings.selected.indexOf(a.username) >= 0;
+      return true;
+    });
+    if (!s.run.slots) s.run.slots = [];
+    var want = Math.max(1, Math.min(s.settings.concurrency || 1, pool.length || 1));
+    var keep = [];
+    s.run.slots.forEach(function (sl) {
+      var acc = null;
+      pool.forEach(function (a) { if (a.username === sl.username) acc = a; });
+      if (!acc) return;
+      if (now < sl.until) { keep.push(sl); return; }
+      var rm = acc.restMins || s.settings.restMins || 20;
+      if (s.settings.autoRotate) rm = 5 + Math.floor(Math.random() * 11);
+      acc.restUntil = now + rm * 60000;
+    });
+    s.run.slots = keep;
+    var used = keep.map(function (x) { return x.username; });
+    var cands = pool.filter(function (a) {
+      return used.indexOf(a.username) < 0 && (!a.restUntil || a.restUntil <= now);
+    });
+    var rot = s.run.rot || 0;
+    for (var i = 0; i < cands.length && s.run.slots.length < want; i++) {
+      var a2 = cands[(rot + i) % cands.length];
+      if (!a2) continue;
+      if (used.indexOf(a2.username) >= 0) continue;
+      var wm = a2.workMins || s.settings.workMins || 10;
+      if (s.settings.autoRotate) wm = 3 + Math.floor(Math.random() * 6);
+      s.run.slots.push({ username: a2.username, until: now + wm * 60000 });
+      used.push(a2.username);
     }
-    for (var j = 0; j < list.length; j++) {
-      var idx = (s.run.rot + j) % list.length;
-      var a = list[idx];
-      if (!a.restUntil || a.restUntil <= now) {
-        s.run.rot = idx;
-        var wm = a.workMins || s.settings.workMins || 10;
-        if (s.settings.autoRotate) wm = 3 + Math.floor(Math.random() * 6);
-        s.run.active = { username: a.username, until: now + wm * 60000 };
-        return a;
-      }
-    }
-    s.run.active = null;
-    return null;
+    s.run.rot = pool.length ? (rot + 1) % pool.length : 0;
+    return pool.filter(function (a) {
+      return s.run.slots.some(function (x) { return x.username === a.username; });
+    });
+  }
+
+  function slotOf(s, username) {
+    var r = null;
+    (s.run.slots || []).forEach(function (x) { if (x.username === username) r = x; });
+    return r;
   }
 
   function wloop() {
@@ -326,14 +343,15 @@
       if (actsSince(3600000) >= hCap || actsSince(86400000) >= dCap) {
         s.run.paused = true;
         var why = actsSince(86400000) >= dCap ? 'limit_day' : 'limit_hour';
-        if (s.run.active) (s.accounts || []).forEach(function (x) { if (x.username === s.run.active.username) x.stopReason = why; });
+        (s.run.slots || []).forEach(function (sl) { (s.accounts || []).forEach(function (x) { if (x.username === sl.username) x.stopReason = why; }); });
         wset(s);
         S.state = wstate();
         if (S.route === 'home' || S.route === 'live' || S.route === 'history' || S.route === 'settings') render();
         toast('وصلت للحد اللي انت حددته — وقفت. ارفع الحد أو ابدأ من جديد');
         return;
       }
-      var who = activeAccount(s);
+      var whos = activeAccounts(s);
+      var who = whos.length ? whos[0] : null;
       if (!who) {
         s.run.waiting = true;
         wset(s); S.state = wstate();
@@ -397,6 +415,7 @@
       if (args.key === 'hourly') d.settings.hourlyCap = Math.min(120, v);
       else if (args.key === 'work') d.settings.workMins = Math.min(240, v);
       else if (args.key === 'rest') d.settings.restMins = Math.min(720, v);
+      else if (args.key === 'conc') d.settings.concurrency = Math.min(20, v);
       else d.settings.dailyCap = Math.min(2000, v);
       wset(d); return Promise.resolve(wstate());
     }
@@ -552,7 +571,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012422';
+  var PAGE_BUILD = '202701012428';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -700,7 +719,7 @@
     html += '<div class="card" style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:10px">' +
       '<div><div class="lab" style="font-size:12px;color:var(--muted)">حدودك</div>' +
       '<div class="sub" style="margin-top:4px">' + hC + ' في الساعة · ' + dC + ' في اليوم · النهاردة ' + actsSince(86400000) + '</div>' +
-      (worker().running && worker().active ? '<div class="sub" style="margin-top:4px;color:var(--green-ink);font-weight:700">شغال على @' + esc(worker().active.username) + ' لحد ' + clockStr(worker().active.until) + '</div>' : '') +
+      (worker().running && (worker().slots || []).length ? '<div class="sub" style="margin-top:4px;color:var(--green-ink);font-weight:700">شغال على ' + esc(worker().slots.map(function (x) { return '@' + x.username; }).join(' و ')) + ' لحد ' + clockStr(worker().slots[0].until) + '</div>' : '') +
       '</div>' +
       '<button class="btn quiet sm" data-act="go:settings">تعديل</button>' +
     '</div>';
@@ -772,7 +791,7 @@
       var meta = a.status === 'needs_login' ? 'الجلسة خلصت، سجّل الدخول تاني'
         : (a.status === 'stopped' ? (a.lastError || 'متوقف — مش هيشتغل لحد ما تشغله')
           : (a.lastActionAt ? 'آخر فعل ' + ago(a.lastActionAt) : 'جاهز يبدأ'));
-      var actv = worker().active, nowT = Date.now(), turn = '';
+      var actv = slotOf(worker(), a.username), nowT = Date.now(), turn = '';
       var stopTxt = '';
       if (a.status === 'stopped') {
         var si = stopInfo(a);
@@ -891,6 +910,8 @@
         '<button data-act="lim:hourly:-">−</button><b>' + hCap + '</b><button data-act="lim:hourly:+">+</button></span></div>' +
       '<div class="arw"><span class="arw-t">مهام في اليوم</span><span class="stepper">' +
         '<button data-act="lim:daily:-">−</button><b>' + dCap + '</b><button data-act="lim:daily:+">+</button></span></div>' +
+      '<div class="arw"><span class="arw-t">عدد الحسابات في نفس الوقت</span><span class="stepper">' +
+        '<button data-act="lim:conc:-">−</button><b>' + (s.concurrency || 1) + '</b><button data-act="lim:conc:+">+</button></span></div>' +
       '<button class="arw" data-act="toggle:autoRotate"><span class="arw-t">توزيع تلقائي</span>' +
         '<span class="arw-v">' + (s.autoRotate ? 'شغال — بيغيّر بين الحسابات لوحده' : 'مقفول — انت اللي تحدد') + '</span>' + chev + '</button>' +
       '<div class="arw"><span class="arw-t">مدة شغل الحساب (دقيقة)</span><span class="stepper">' +
@@ -899,6 +920,18 @@
         '<button data-act="lim:rest:-">−</button><b>' + (s.restMins || 20) + '</b><button data-act="lim:rest:+">+</button></span></div>' +
       '<div class="sub" style="font-size:12px;padding:12px 6px 4px">حساب واحد بيشتغل في نفس الوقت، وبعدها يرتاح ويدخل اللي بعده.<br>آخر ساعة: ' + actsSince(3600000) + ' مهمة · النهاردة: ' + actsSince(86400000) + ' مهمة</div>' +
       '</div></div>';
+
+    if (list.length) {
+      var sel = s.selected || [];
+      html += '<div class="card group"><div class="gtitle">الحسابات اللي تشتغل</div><div class="arows">' +
+        list.map(function (a) {
+          var on = !sel.length || sel.indexOf(a.username) >= 0;
+          return '<button class="arw" data-act="sel:' + esc(a.username) + '"><span class="arw-t">@' + esc(a.username) + '</span>' +
+            '<span class="arw-v" style="color:' + (on ? 'var(--green-ink)' : 'var(--muted)') + '">' + (on ? 'شغال' : 'مستبعد') + '</span>' + chev + '</button>';
+        }).join('') +
+        '<div class="sub" style="font-size:12px;padding:10px 6px 2px">' + (sel.length ? 'شغالين: ' + sel.length + ' حساب' : 'كل الحسابات داخلة') + '</div>' +
+        '</div></div>';
+    }
 
     html += '<div class="card group"><div class="gtitle">التنفيذ</div><div class="arows">' +
       '<button class="arw" data-act="amenu:open:speed"><span class="arw-t">سرعة التنفيذ</span>' +
@@ -1139,13 +1172,25 @@
       call('syncAccounts').then(function (res) { if (res && res.ok === false) { toast(res.message || 'مش قادر أزامن'); return; } if (res && res.accounts) { S.state = res; render(); toast('اتزامنت'); } else toast('مش قادر أزامن'); });
       return;
     }
+    if (act.indexOf('sel:') === 0) {
+      var uname = act.slice(4);
+      var curSel = (settings().selected || []).slice();
+      var allNames = accounts().map(function (a) { return a.username; });
+      if (!curSel.length) curSel = allNames.slice();
+      var ix = curSel.indexOf(uname);
+      if (ix >= 0) curSel.splice(ix, 1); else curSel.push(uname);
+      if (curSel.length === allNames.length) curSel = [];
+      call('setSetting', { key: 'selected', value: curSel }).then(function () { load(true); });
+      return;
+    }
     if (act.indexOf('lim:') === 0) {
       var lp = act.split(':'), lk = lp[1], dir = lp[2];
-      var cur = lk === 'hourly' ? (settings().hourlyCap || 6)
+      var cur = lk === 'conc' ? (settings().concurrency || 1)
+        : lk === 'hourly' ? (settings().hourlyCap || 6)
         : lk === 'work' ? (settings().workMins || 10)
         : lk === 'rest' ? (settings().restMins || 20)
         : (settings().dailyCap || 60);
-      var stepN = lk === 'daily' ? 5 : (lk === 'hourly' ? 1 : 5);
+      var stepN = lk === 'daily' ? 5 : (lk === 'hourly' || lk === 'conc' ? 1 : 5);
       var nv = dir === '+' ? cur + stepN : Math.max(1, cur - stepN);
       call('setLimit', { key: lk, value: nv }).then(function () { load(true); });
       return;
