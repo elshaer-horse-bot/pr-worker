@@ -331,9 +331,9 @@
 
   function positionMenu(trigger) {
     var m = menuEl(), b = trigger;
-    if (!b || !b.getBoundingClientRect().width) b = document.getElementById('appearanceBtn');
+    if (b && !b.getBoundingClientRect().width) b = null;
     var w = Math.min(300, window.innerWidth - 24);
-    var r = (b || trigger).getBoundingClientRect();
+    var r = b ? b.getBoundingClientRect() : { top: 56, right: window.innerWidth - 12, bottom: 96, width: 0 };
     var h = m.offsetHeight || 330;
     var top = r.bottom + 6;
     var left = r.right - w;
@@ -353,18 +353,16 @@
   }
 
   function setAppearance(open, trigger) {
-    var m = menuEl(), b = document.getElementById('appearanceBtn');
+    var m = menuEl();
     if (!m) return;
     if (open) {
       AVIEW = 'main';
       ATRIG = trigger || null;
       renderAppearance();
       m.classList.add('on');
-      positionMenu(trigger || b);
-      if (b) b.setAttribute('aria-expanded', 'true');
+      positionMenu(trigger);
     } else {
       m.classList.remove('on');
-      if (b) b.setAttribute('aria-expanded', 'false');
     }
   }
 
