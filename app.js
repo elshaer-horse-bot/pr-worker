@@ -11,16 +11,18 @@
     pending: {}
   };
 
-  var P = { theme: 'dark', accent: 'green', lang: 'ar', bg: 'glow' };
+  var P = { bg: 'black', bgc: '#3a4a5a', accent: 'green', size: 'm', rad: 'm', lang: 'ar' };
+  var BGS = { black: '#0F1113', gray: '#1A1E21', navy: '#0C1726', forest: '#0B1512', beige: '#F4EFE6', white: '#FFFFFF', wheat: '#E8D6B4', custom: null };
+  var BGNAME = { black: 'أسود', gray: 'رمادي غامق', navy: 'كحلي', forest: 'أخضر غامق', beige: 'بيج', white: 'أبيض', wheat: 'طحيني', custom: 'لون تاني' };
+  var SIZENAME = { s: 'صغير', m: 'متوسط', l: 'كبير' };
+  var RADNAME = { s: 'حادة', m: 'متوسطة', l: 'دائرية' };
   var ACCENTS = {
-    green:  ['#2BE07C', '#0E7A46'],
-    blue:   ['#4C8DFF', '#1D5BD6'],
-    purple: ['#A56BFF', '#6C2BD9'],
-    pink:   ['#FF6BA9', '#C4256A'],
-    orange: ['#FF9F45', '#B9631A'],
-    teal:   ['#2ED3D3', '#0B8181']
+    green:  ['#0B8368', 'أخضر'],
+    blue:   ['#2F6FED', 'أزرق'],
+    purple: ['#7C4DFF', 'بنفسجي'],
+    orange: ['#E07B2A', 'برتقالي'],
+    red:    ['#D9574A', 'أحمر']
   };
-  var BG = ['glow', 'plain', 'dots', 'grid'];
 
   function hexA(hex, a) {
     var n = parseInt(hex.slice(1), 16);
@@ -41,19 +43,49 @@
   function savePrefs() {
     try { localStorage.setItem('prw.prefs', JSON.stringify(P)); } catch (e) {}
   }
+  function hx(c) {
+    c = String(c).replace('#', '');
+    if (c.length === 3) c = c.split('').map(function (x) { return x + x; }).join('');
+    return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4, 6), 16)];
+  }
+  function mix(a, b, t) {
+    var A = hx(a), B = hx(b);
+    return 'rgb(' + A.map(function (v, i) { return Math.round(v + (B[i] - v) * t); }).join(',') + ')';
+  }
+  function lum(c) { var A = hx(c); return (0.2126 * A[0] + 0.7152 * A[1] + 0.0722 * A[2]) / 255; }
+
+  function bgHex() { return P.bg === 'custom' ? (P.bgc || '#3a4a5a') : BGS[P.bg]; }
+
   function applyPrefs() {
     var d = document.documentElement;
-    var a = ACCENTS[P.accent] || ACCENTS.green;
-    d.setAttribute('data-theme', P.theme);
-    d.setAttribute('data-bg', P.bg);
+    var bg = bgHex();
+    var light = lum(bg) > 0.55;
+    var a = (ACCENTS[P.accent] || ACCENTS.green)[0];
+    d.setAttribute('data-theme', light ? 'light' : 'dark');
+    d.setAttribute('data-fs', P.size || 'm');
+    d.setAttribute('data-rad', P.rad || 'm');
     d.setAttribute('dir', P.lang === 'en' ? 'ltr' : 'rtl');
     d.setAttribute('lang', P.lang === 'en' ? 'en' : 'ar');
-    document.body.setAttribute('data-bg', P.bg);
-    d.style.setProperty('--green', a[0]);
-    d.style.setProperty('--green-ink', P.theme === 'light' ? a[1] : a[0]);
-    d.style.setProperty('--green-dim', hexA(a[0], P.theme === 'light' ? 0.14 : 0.12));
-    d.style.setProperty('--green-20', hexA(a[0], 0.2));
-    d.style.setProperty('--green-30', hexA(a[0], 0.3));
+    var v = d.style;
+    v.setProperty('--bg', bg);
+    v.setProperty('--panel', light ? mix(bg, '#000000', 0.03) : mix(bg, '#000000', 0.25));
+    v.setProperty('--card', light ? '#FFFFFF' : mix(bg, '#FFFFFF', 0.035));
+    v.setProperty('--card-2', light ? mix(bg, '#000000', 0.045) : mix(bg, '#FFFFFF', 0.06));
+    v.setProperty('--line', light ? mix(bg, '#000000', 0.13) : mix(bg, '#FFFFFF', 0.10));
+    v.setProperty('--line-soft', light ? mix(bg, '#000000', 0.07) : mix(bg, '#FFFFFF', 0.06));
+    v.setProperty('--text', light ? '#14170F' : '#F2F5F3');
+    v.setProperty('--muted', light ? 'rgba(20,23,15,.62)' : 'rgba(242,245,243,.60)');
+    v.setProperty('--faint', light ? 'rgba(20,23,15,.45)' : 'rgba(242,245,243,.42)');
+    v.setProperty('--dot', light ? 'rgba(12,19,16,.10)' : 'rgba(255,255,255,.10)');
+    v.setProperty('--topbar', light ? 'rgba(244,239,230,.88)' : 'rgba(15,17,19,.86)');
+    v.setProperty('--green', a);
+    v.setProperty('--green-ink', light ? mix(a, '#000000', 0.18) : a);
+    v.setProperty('--green-dim', hexA(a, light ? 0.14 : 0.12));
+    v.setProperty('--green-20', hexA(a, 0.2));
+    v.setProperty('--green-30', hexA(a, 0.3));
+    v.setProperty('--on-accent', '#FFFFFF');
+    v.setProperty('--bg-glow', 'radial-gradient(90% 55% at 100% 0%, ' + hexA(a, light ? 0.10 : 0.09) + ', rgba(0,0,0,0) 62%)');
+    if (document.body) document.body.setAttribute('data-bg', 'plain');
   }
 
   var I = {
@@ -72,11 +104,13 @@
     refresh: '<path d="M19 12a7 7 0 1 1-2.2-5.1"/><path d="M19.4 4.6v4h-4"/>'
   };
 
-  var NAV = [
+  var NAV_MAIN = [
     { k: 'home', t: 'الرئيسية', i: 'home' },
     { k: 'accounts', t: 'الحسابات', i: 'users' },
     { k: 'live', t: 'التنفيذ', i: 'bolt' },
-    { k: 'history', t: 'السجل', i: 'clock' },
+    { k: 'history', t: 'السجل', i: 'clock' }
+  ];
+  var NAV = [
     { k: 'settings', t: 'الإعدادات', i: 'gear' }
   ];
 
@@ -206,16 +240,15 @@
     return '';
   }
 
-  var BGNAME = { glow: 'تدرّج', plain: 'بسيط', dots: 'نقاط', grid: 'شبكة' };
 
   var AVIEW = 'main';
   var ATRIG = null;
-  var AN = { green: 'أخضر', blue: 'أزرق', purple: 'بنفسجي', pink: 'وردي', orange: 'برتقالي', teal: 'تركواز' };
-  var ANAME = { theme: 'الوضع', accent: 'لون التطبيق', bg: 'الخلفية', lang: 'اللغة' };
+  var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة' };
   function aval(k) {
-    if (k === 'theme') return P.theme === 'dark' ? 'غامق' : 'فاتح';
-    if (k === 'accent') return AN[P.accent] || '';
     if (k === 'bg') return BGNAME[P.bg] || '';
+    if (k === 'accent') return (ACCENTS[P.accent] || ACCENTS.green)[1];
+    if (k === 'size') return SIZENAME[P.size] || '';
+    if (k === 'rad') return RADNAME[P.rad] || '';
     return P.lang === 'ar' ? 'العربية' : 'English';
   }
   function arowHTML(k) {
@@ -225,8 +258,8 @@
       '<svg class="arw-c" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>' +
     '</button>';
   }
-  function aoptHTML(k, val, label, extra) {
-    return '<button class="aopt' + (P[k] === val ? ' on' : '') + '" data-act="' + k + ':' + val + '">' +
+  function aoptHTML(k, val, label, extra, on) {
+    return '<button class="aopt' + (on ? ' on' : '') + '" data-act="' + k + ':' + val + '">' +
       (extra || '') + '<span class="aopt-t">' + label + '</span>' +
       '<svg class="aopt-k" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>' +
     '</button>';
@@ -234,27 +267,32 @@
   function appearanceHTML() {
     var head = '<div class="ahead">' +
       (AVIEW === 'main'
-        ? '<div class="atitle">المظهر والألوان</div>'
+        ? '<div class="atitle">الإعدادات</div>'
         : '<button class="ax" data-act="amenu:back" aria-label="رجوع"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>' +
           '<div class="atitle">' + ANAME[AVIEW] + '</div>') +
       '<button class="ax" data-act="menu:close" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
     '</div>';
     if (AVIEW === 'main') {
-      return head + '<div class="arows">' + arowHTML('theme') + arowHTML('accent') + arowHTML('bg') + arowHTML('lang') + '</div>';
+      return head + '<div class="arows">' + arowHTML('bg') + arowHTML('accent') + arowHTML('size') + arowHTML('rad') + arowHTML('lang') + '</div>';
     }
     var body = '';
-    if (AVIEW === 'theme') {
-      body = aoptHTML('theme', 'dark', 'غامق') + aoptHTML('theme', 'light', 'فاتح');
+    if (AVIEW === 'bg') {
+      body = Object.keys(BGS).map(function (k) {
+        var dot = k === 'custom'
+          ? '<label class="adot-wrap"><input type="color" id="bgCustom" value="' + (P.bgc || '#3a4a5a') + '"><i class="adot" style="background:' + (P.bgc || '#3a4a5a') + '"></i></label>'
+          : '<i class="adot" style="background:' + BGS[k] + '"></i>';
+        return aoptHTML('bg', k, BGNAME[k], dot, P.bg === k);
+      }).join('');
     } else if (AVIEW === 'accent') {
       body = Object.keys(ACCENTS).map(function (k) {
-        return aoptHTML('accent', k, AN[k], '<i class="adot" style="background:' + ACCENTS[k][0] + '"></i>');
+        return aoptHTML('accent', k, ACCENTS[k][1], '<i class="adot" style="background:' + ACCENTS[k][0] + '"></i>', P.accent === k);
       }).join('');
-    } else if (AVIEW === 'bg') {
-      body = BG.map(function (k) {
-        return aoptHTML('bg', k, BGNAME[k], '<i class="aprev p-' + k + '"></i>');
-      }).join('');
+    } else if (AVIEW === 'size') {
+      body = ['s', 'm', 'l'].map(function (k) { return aoptHTML('size', k, SIZENAME[k], null, P.size === k); }).join('');
+    } else if (AVIEW === 'rad') {
+      body = ['s', 'm', 'l'].map(function (k) { return aoptHTML('rad', k, RADNAME[k], null, P.rad === k); }).join('');
     } else {
-      body = aoptHTML('lang', 'ar', 'العربية') + aoptHTML('lang', 'en', 'English');
+      body = aoptHTML('lang', 'ar', 'العربية', null, P.lang === 'ar') + aoptHTML('lang', 'en', 'English', null, P.lang === 'en');
     }
     return head + '<div class="aopts">' + body + '</div>';
   }
@@ -543,6 +581,15 @@
   }
 
   // ---------- shell ----------
+  function renderBottomNav() {
+    var el = document.getElementById('bnav');
+    if (!el) return;
+    el.innerHTML = NAV_MAIN.map(function (n) {
+      return '<a href="#" data-act="go:' + n.k + '" class="' + (S.route === n.k ? 'on' : '') + '">' +
+        ic(n.i) + '<span>' + n.t + '</span></a>';
+    }).join('');
+  }
+
   function renderNav() {
     document.getElementById('nav').innerHTML = NAV.map(function (n) {
       return '<a href="#" data-act="go:' + n.k + '" class="' + (S.route === n.k ? 'on' : '') + '">' +
@@ -590,6 +637,7 @@
     var fn = { home: screenHome, accounts: screenAccounts, live: screenLive, history: screenHistory, settings: screenSettings, start: screenStart }[S.route] || screenHome;
     document.getElementById('view').innerHTML = fn();
     renderNav();
+    renderBottomNav();
     renderHead();
     translateDom();
   }
@@ -646,9 +694,10 @@
     if (act === 'menu:close') { setAppearance(false); return; }
     if (act.indexOf('amenu:view:') === 0) { AVIEW = act.slice(11); renderAppearance(); positionMenu(ATRIG); return; }
     if (act === 'amenu:back') { AVIEW = 'main'; renderAppearance(); positionMenu(ATRIG); return; }
-    if (act.indexOf('theme:') === 0) { P.theme = act.slice(6); AVIEW = 'main'; savePrefs(); afterPref(); return; }
     if (act.indexOf('accent:') === 0) { P.accent = act.slice(7); AVIEW = 'main'; savePrefs(); afterPref(); return; }
     if (act.indexOf('bg:') === 0) { P.bg = act.slice(3); AVIEW = 'main'; savePrefs(); afterPref(); return; }
+    if (act.indexOf('size:') === 0) { P.size = act.slice(5); AVIEW = 'main'; savePrefs(); afterPref(); return; }
+    if (act.indexOf('rad:') === 0) { P.rad = act.slice(4); AVIEW = 'main'; savePrefs(); afterPref(); return; }
     if (act.indexOf('lang:') === 0) { P.lang = act.slice(5); AVIEW = 'main'; savePrefs(); afterPref(); return; }
     if (act === 'start' || act === 'stop' || act === 'pause' || act === 'add' || act === 'login' ||
         act === 'paste' || act === 'verify' || act === 'sync' || act === 'clearHistory' ||
@@ -710,6 +759,27 @@
   document.getElementById('drawerOpen').addEventListener('click', function () { openDrawer(true); });
   document.getElementById('drawerClose').addEventListener('click', function () { openDrawer(false); });
   document.getElementById('scrim').addEventListener('click', function () { openDrawer(false); });
+  var bnLastY = 0, bnT = null;
+  window.addEventListener('scroll', function () {
+    var b = document.getElementById('bnav');
+    if (!b) return;
+    var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+    if (y > bnLastY + 8 && y > 80) b.classList.add('hide');
+    else if (y < bnLastY - 8) b.classList.remove('hide');
+    bnLastY = y;
+    clearTimeout(bnT);
+    bnT = setTimeout(function () { b.classList.remove('hide'); }, 320);
+  }, { passive: true });
+
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'bgCustom') {
+      P.bg = 'custom'; P.bgc = e.target.value; savePrefs();
+      applyPrefs();
+      var dot = e.target.parentNode && e.target.parentNode.querySelector('.adot');
+      if (dot) dot.style.background = e.target.value;
+      render();
+    }
+  });
 
   document.getElementById('sheetClose').addEventListener('click', function () {
     document.getElementById('sheet').classList.remove('on');

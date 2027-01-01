@@ -363,3 +363,27 @@ html[dir="rtl"] .arw-c{transform:rotate(180deg)}
 .aprev.p-glow{background:radial-gradient(90% 70% at 100% 0%, var(--green-30), transparent 62%), var(--card-2)}
 .aprev.p-dots{background:radial-gradient(circle at 1px 1px, var(--dot) 1.2px, transparent 0) 0 0/7px 7px, var(--card-2)}
 .aprev.p-grid{background:linear-gradient(var(--line) 1px, transparent 1px) 0 0/100% 6px, linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0/6px 100%, var(--card-2)}
+
+/* bottom nav */
+.bnav{display:none}
+@media (max-width:899px){
+  .bnav{display:flex;position:fixed;left:12px;right:12px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:60;
+    background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 14px 34px rgba(0,0,0,.38);
+    padding:8px 6px;gap:4px;transition:transform .24s ease,opacity .2s ease}
+  .bnav.hide{transform:translateY(150%);opacity:0;pointer-events:none}
+  .bnav a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:7px 2px;
+    border-radius:12px;text-decoration:none;color:var(--muted);font-size:10.5px;font-weight:700}
+  .bnav a.on{color:var(--green);background:var(--green-dim)}
+  .bnav a svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .content{padding-bottom:132px}
+  .sidebar{padding-bottom:112px}
+}
+@media (min-width:900px){ .bnav{display:none} }
+/* font size + card corners */
+html[data-fs="s"] body{zoom:.92}
+html[data-fs="l"] body{zoom:1.08}
+html[data-rad="s"] .card,html[data-rad="s"] .rows,html[data-rad="s"] .stat,html[data-rad="s"] .amenu,html[data-rad="s"] .empty .ic{border-radius:10px}
+html[data-rad="l"] .card,html[data-rad="l"] .rows,html[data-rad="l"] .stat,html[data-rad="l"] .amenu,html[data-rad="l"] .empty .ic{border-radius:28px}
+/* custom colour dot */
+.adot-wrap{position:relative;display:inline-flex;flex:0 0 auto}
+.adot-wrap input{position:absolute;inset:0;opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer}
