@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0B8368">
+<title>PR Worker</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon-180.png">
+<meta name="apple-mobile-web-app-title" content="PR Worker">
+<style>
+/* fallback shell: keeps the page readable and the nav icons sized even if the main stylesheet fails to load */
+html{background:#0F1113;color:#F2F5F3}
+body{margin:0;background:#0F1113;color:#F2F5F3;font-family:-apple-system,"Noto Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif}
+.bnav a .icon,.nav a .icon{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+
+/* splash: painted from the first byte so there is never a white flash */
+#splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  background:radial-gradient(70% 45% at 50% 38%,rgba(43,224,124,.13),rgba(15,17,19,0) 60%),radial-gradient(85% 60% at 50% 100%,rgba(47,111,237,.12),rgba(15,17,19,0) 65%),#0F1113;
+  transition:opacity .34s ease;will-change:opacity}
+#splash.off{opacity:0;pointer-events:none}
+#splash .sp-mark{position:relative;width:124px;height:124px;filter:drop-shadow(0 20px 38px rgba(0,0,0,.55));animation:sp-pop .6s cubic-bezier(.2,.8,.25,1) both}
+#splash .sp-mark img{display:block;width:124px;height:124px;border-radius:50%}
+#splash .sp-mark:after{content:"";position:absolute;inset:-28px;border-radius:50%;z-index:-1;
+  background:radial-gradient(circle,rgba(43,224,124,.20),rgba(43,224,124,0) 70%);animation:sp-glow 2.4s ease-in-out infinite}
+#splash .sp-name{margin-top:22px;font-size:20px;font-weight:800;letter-spacing:.3px;color:#F2F5F3;animation:sp-rise .5s .05s cubic-bezier(.2,.8,.25,1) both}
+#splash .sp-sub{margin-top:7px;font-size:12px;letter-spacing:1.6px;color:#7E8A84;direction:ltr;animation:sp-rise .5s .12s cubic-bezier(.2,.8,.25,1) both}
+#splash .sp-bar{margin-top:26px;width:112px;height:3px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
+#splash .sp-bar i{display:block;height:100%;width:42%;border-radius:99px;background:linear-gradient(90deg,rgba(43,224,124,0),#2BE07C);animation:sp-run 1.1s ease-in-out infinite}
+@keyframes sp-pop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+@keyframes sp-glow{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes sp-rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes sp-run{0%{transform:translateX(-120%)}100%{transform:translateX(320%)}}
+@media (prefers-reduced-motion: reduce){#splash *{animation:none!important}}
+</style>
+<link rel="stylesheet" href="styles_v301.css?v=202701020330">
+</head>
+<body>
+
+<div id="splash" role="status" aria-label="جاري تحميل PR Worker">
+  <div class="sp-mark"><img src="splash-icon.png" alt="PR Worker" width="124" height="124"></div>
+  <div class="sp-name">PR Worker</div>
+  <div class="sp-sub">pR.social</div>
+  <div class="sp-bar"><i></i></div>
+</div>
+
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <span class="mark"><img src="icon-192.png" alt="" width="34" height="34"></span>
+      <span class="name">PR Worker</span>
+      <button class="close" id="drawerClose" aria-label="إغلاق القائمة">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+
+    <nav class="nav" id="nav"></nav>
+
+  </aside>
+
+  <div class="scrim" id="scrim"></div>
+
+  <div class="content">
+    <header class="topbar">
+      <div class="tb-inner">
+      <span class="tblogo" aria-hidden="true"><img src="icon-192.png" alt="" width="34" height="34"></span>
+      <span class="pill" id="pagePill"></span>
+      <div class="titles">
+        <h1 id="pageTitle">الرئيسية</h1>
+        <p id="pageSub" class="sub"></p>
+      </div>
+      <button class="menu" id="drawerOpen" aria-label="القائمة">
+        <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+      </div>
+    </header>
+
+    <main id="view"></main>
+  </div>
+</div>
+
+<div class="amenu" id="appearanceMenu" role="dialog" aria-label="المظهر والألوان"></div>
+<nav class="bnav" id="bnav" aria-label="التنقل"></nav>
+<div id="toast" class="toast"></div>
+<div id="sheet" class="sheet-wrap"><div class="sheet"><div id="sheetBody"></div><button class="btn ghost" id="sheetClose">إغلاق</button></div></div>
+
+<script src="app_v452.js?v=202701020400"></script>
+</body>
+</html>
