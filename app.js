@@ -132,7 +132,7 @@
     };
   }
 
-  var EN = { "الرئيسية": "Home", "الحسابات": "Accounts", "التنفيذ": "Running", "السجل والأرباح": "History & earnings", "السجل": "History", "الإعدادات": "Settings", "معاينة الشكل": "Design preview", "دي معاينة للشكل.": "This is a design preview.", "دي معاينة للشكل": "This is a design preview", "الشاشات فاضية عن قصد، والتنفيذ والأرباح بيشتغلوا جوه التطبيق.": "Screens are empty on purpose. Running and earnings happen inside the app.", "نزّل التطبيق": "Download app", "إغلاق": "Close", "الرصيد": "Balance", "لسه مفيش أرباح": "No earnings yet", "ابدأ التنفيذ": "Start running", "وقّف التنفيذ": "Stop", "حسابات شغالة": "Active accounts", "فعل النهاردة": "Actions today", "مهمة متاحة": "Tasks available", "آخر نشاط": "Recent activity", "مفيش نشاط لسه": "No activity yet", "أول فعل ينفّذه التطبيق هيظهر هنا بوقته وحسابه.": "The first action the app runs shows here with its time and account.", "مفيش حسابات لسه": "No accounts yet", "مفيش حسابات متضافة": "No accounts added", "ضيف حساب إنستجرام، سجّل الدخول مرة واحدة، وبعدها التطبيق يشتغل عليه لوحده.": "Add an Instagram account, sign in once, and the app runs on it by itself.", "ضيف حساب إنستجرام": "Add Instagram account", "كل حساب محتاج تسجيل دخول مرة واحدة بس. لو إنستجرام فصل الجلسة، الحساب يظهر «محتاج دخول» ويقف لحد ما تدخل تاني.": "Each account needs one sign-in. If Instagram ends the session, the account shows \"needs sign-in\" and waits until you sign in again.", "التنفيذ واقف": "Not running", "مش شغال دلوقتي": "Not running right now", "الطابور فاضي": "Queue is empty", "الطابور": "Queue", "الأفعال اللي بتتنفذ بتظهر هنا بالترتيب.": "Actions appear here in order as they run.", "أول ما تبدأ، التطبيق يسحب المهام وينفذها على حساباتك.": "Once you start, the app pulls tasks and runs them on your accounts.", "أرباح الأسبوع": "This week", "مفيش بيانات لسه. أول ما الحساب يشتغل، أرباح الأسبوع هتظهر هنا.": "No data yet. Once an account runs, weekly earnings show here.", "الأفعال": "Actions", "الكل": "All", "متابعة": "Follow", "لايك": "Like", "مفيش أفعال النهاردة": "No actions today", "كل فعل يتنفذ بيتسجل هنا بالمبلغ والحساب والوقت.": "Every action is logged here with its amount, account and time.", "كل فعل اتنفذ وكل مليم دخل": "Every action and every cent earned", "السرعة والحدود والمفتاح": "Speed, limits and key", "سرعة التنفيذ": "Speed", "فاصل 15 ثانية بين كل فعل عشان الحساب ميتقفلش": "15s gap between actions so the account stays safe", "فاصل 30 ثانية بين كل فعل عشان الحساب ميتقفلش": "30s gap between actions so the account stays safe", "فاصل 60 ثانية بين كل فعل عشان الحساب ميتقفلش": "60s gap between actions so the account stays safe", "هادية": "Slow", "عادية": "Normal", "سريعة": "Fast", "الحد اليومي لكل حساب": "Daily limit per account", "مفيش حسابات": "No accounts", "ضيف حساب الأول عشان تحدد حده اليومي.": "Add an account first to set its daily limit.", "عام": "General", "وضع التجربة": "Test mode", "يجرب المهام من غير أفعال حقيقية": "Runs tasks without real actions", "التنبيهات": "Alerts", "قولي لو حساب وقف أو الجلسة خلصت": "Tell me if an account stops or a session ends", "مفتاح pr.social": "pr.social key", "مش متسجل": "Not saved", "متسجل على الجهاز": "Saved on this device", "تغيير": "Change", "زامن الحسابات": "Sync accounts", "يقرأ الحسابات والحدود من pr.social": "Reads accounts and limits from pr.social", "الآن": "Now", "مسح السجل": "Clear history", "يمسح الأفعال المسجلة على الجهاز": "Deletes actions saved on this device", "مسح": "Clear", "واقف": "Stopped", "شغال": "Running", "متوقف مؤقتاً": "Paused", "المظهر": "Appearance", "الوضع": "Theme", "فاتح أو غامق": "Light or dark", "غامق": "Dark", "فاتح": "Light", "لون التطبيق": "Accent color", "اختار اللون اللي يريحك": "Pick the color you like", "الخلفية": "Background", "شكل خلفية الشاشات": "Screen background", "اللغة": "Language", "لغة واجهة التطبيق": "App language", "العربية": "Arabic", "تدرّج": "Gradient", "بسيط": "Plain", "نقاط": "Dots", "شبكة": "Grid", "محتاج دخول": "Needs sign-in", "متصل": "Connected", "مباشر": "Live", "متوقف": "Stopped", "بينفذ دلوقتي": "Running now", "جاهز يبدأ": "Ready", "مستني مهام": "Waiting for tasks", "الحساب شغال": "Account running", "الحساب موقوف": "Account stopped", "التطبيق شغال بس مفيش مهام متاحة دلوقتي.": "The app is running but no tasks are available right now.", "ملخص شغلك النهاردة": "Your day at a glance", "شغال على حساب واحد دلوقتي": "Working on one account right now", "سجّل الدخول من جديد": "Sign in again", "وقّف الحساب": "Stop account", "شغّل الحساب": "Start account", "امسح الحساب من الجهاز": "Remove account from device", "تسجيل الدخول من جديد": "Sign in again", "الجلسة خلصت": "Session ended", "الجلسة خلصت، سجّل الدخول تاني": "Session ended, sign in again", "المفتاح شغال": "Key works", "المفتاح مش راضي يشتغل": "Key is not working", "حط المفتاح الأول": "Add the key first", "بنتأكد من المفتاح…": "Checking the key…", "بزامن الحسابات…": "Syncing accounts…", "مش قادر أزامن": "Could not sync", "اتزامنت": "Synced", "بدأ التنفيذ": "Running started", "السجل اتمسح": "History cleared", "المفتاح اتلصق": "Key pasted", "مفيش حاجة في الكليبورد": "Nothing in the clipboard", "سجّل الدخول في إنستجرام": "Sign in to Instagram", "لصق": "Paste", "تحقق وابدأ": "Verify and start", "البداية": "Start", "الصق مفتاح pr.social، والتطبيق يجيب مهامك ويشتغل عليها بحساباتك.": "Paste your pr.social key and the app fetches your tasks and runs them on your accounts.", "المفتاح بيتوصل التطبيق بـ pr.social": "The key connects the app to pr.social", "المفتاح بيتحفظ على جهازك ومش بيتبعت لحد": "The key stays on your device and is never sent anywhere", "ابدأ من مفتاحك": "Start with your key", "باقي": "left", "ساعة": "h", "دقيقة": "min", "ثانية": "s", "فشل": "Failed", "جاري": "Loading", "قبل": "ago" };
+  var EN = {"الرئيسية": "Home", "الحسابات": "Accounts", "التنفيذ": "Running", "السجل والأرباح": "History & earnings", "السجل": "History", "الإعدادات": "Settings", "معاينة الشكل": "Design preview", "دي معاينة للشكل.": "This is a design preview.", "دي معاينة للشكل": "This is a design preview", "الشاشات فاضية عن قصد، والتنفيذ والأرباح بيشتغلوا جوه التطبيق.": "Screens are empty on purpose. Running and earnings happen inside the app.", "نزّل التطبيق": "Download app", "إغلاق": "Close", "الرصيد": "Balance", "لسه مفيش أرباح": "No earnings yet", "ابدأ التنفيذ": "Start running", "وقّف التنفيذ": "Stop", "حسابات شغالة": "Active accounts", "فعل النهاردة": "Actions today", "مهمة متاحة": "Tasks available", "آخر نشاط": "Recent activity", "مفيش نشاط لسه": "No activity yet", "أول فعل ينفّذه التطبيق هيظهر هنا بوقته وحسابه.": "The first action the app runs shows here with its time and account.", "مفيش حسابات لسه": "No accounts yet", "مفيش حسابات متضافة": "No accounts added", "ضيف حساب إنستجرام، سجّل الدخول مرة واحدة، وبعدها التطبيق يشتغل عليه لوحده.": "Add an Instagram account, sign in once, and the app runs on it by itself.", "ضيف حساب إنستجرام": "Add Instagram account", "كل حساب محتاج تسجيل دخول مرة واحدة بس. لو إنستجرام فصل الجلسة، الحساب يظهر «محتاج دخول» ويقف لحد ما تدخل تاني.": "Each account needs one sign-in. If Instagram ends the session, the account shows \"needs sign-in\" and waits until you sign in again.", "التنفيذ واقف": "Not running", "مش شغال دلوقتي": "Not running right now", "الطابور فاضي": "Queue is empty", "الطابور": "Queue", "الأفعال اللي بتتنفذ بتظهر هنا بالترتيب.": "Actions appear here in order as they run.", "أول ما تبدأ، التطبيق يسحب المهام وينفذها على حساباتك.": "Once you start, the app pulls tasks and runs them on your accounts.", "أرباح الأسبوع": "This week", "مفيش بيانات لسه. أول ما الحساب يشتغل، أرباح الأسبوع هتظهر هنا.": "No data yet. Once an account runs, weekly earnings show here.", "الأفعال": "Actions", "الكل": "All", "متابعة": "Follow", "لايك": "Like", "مفيش أفعال النهاردة": "No actions today", "كل فعل يتنفذ بيتسجل هنا بالمبلغ والحساب والوقت.": "Every action is logged here with its amount, account and time.", "كل فعل اتنفذ وكل مليم دخل": "Every action and every cent earned", "السرعة والحدود والمفتاح": "Speed, limits and key", "سرعة التنفيذ": "Speed", "فاصل 15 ثانية بين كل فعل عشان الحساب ميتقفلش": "15s gap between actions so the account stays safe", "فاصل 30 ثانية بين كل فعل عشان الحساب ميتقفلش": "30s gap between actions so the account stays safe", "فاصل 60 ثانية بين كل فعل عشان الحساب ميتقفلش": "60s gap between actions so the account stays safe", "هادية": "Slow", "عادية": "Normal", "سريعة": "Fast", "الحد اليومي لكل حساب": "Daily limit per account", "مفيش حسابات": "No accounts", "ضيف حساب الأول عشان تحدد حده اليومي.": "Add an account first to set its daily limit.", "عام": "General", "وضع التجربة": "Test mode", "يجرب المهام من غير أفعال حقيقية": "Runs tasks without real actions", "التنبيهات": "Alerts", "قولي لو حساب وقف أو الجلسة خلصت": "Tell me if an account stops or a session ends", "مفتاح pr.social": "pr.social key", "مش متسجل": "Not saved", "متسجل على الجهاز": "Saved on this device", "تغيير": "Change", "زامن الحسابات": "Sync accounts", "يقرأ الحسابات والحدود من pr.social": "Reads accounts and limits from pr.social", "الآن": "Now", "مسح السجل": "Clear history", "يمسح الأفعال المسجلة على الجهاز": "Deletes actions saved on this device", "مسح": "Clear", "واقف": "Stopped", "شغال": "Running", "متوقف مؤقتاً": "Paused", "المظهر": "Appearance", "الوضع": "Theme", "فاتح أو غامق": "Light or dark", "غامق": "Dark", "فاتح": "Light", "لون التطبيق": "Accent color", "اختار اللون اللي يريحك": "Pick the color you like", "الخلفية": "Background", "شكل خلفية الشاشات": "Screen background", "اللغة": "Language", "لغة واجهة التطبيق": "App language", "العربية": "Arabic", "تدرّج": "Gradient", "بسيط": "Plain", "نقاط": "Dots", "شبكة": "Grid", "محتاج دخول": "Needs sign-in", "متصل": "Connected", "مباشر": "Live", "متوقف": "Stopped", "بينفذ دلوقتي": "Running now", "جاهز يبدأ": "Ready", "مستني مهام": "Waiting for tasks", "الحساب شغال": "Account running", "الحساب موقوف": "Account stopped", "التطبيق شغال بس مفيش مهام متاحة دلوقتي.": "The app is running but no tasks are available right now.", "ملخص شغلك النهاردة": "Your day at a glance", "شغال على حساب واحد دلوقتي": "Working on one account right now", "سجّل الدخول من جديد": "Sign in again", "وقّف الحساب": "Stop account", "شغّل الحساب": "Start account", "امسح الحساب من الجهاز": "Remove account from device", "تسجيل الدخول من جديد": "Sign in again", "الجلسة خلصت": "Session ended", "الجلسة خلصت، سجّل الدخول تاني": "Session ended, sign in again", "المفتاح شغال": "Key works", "المفتاح مش راضي يشتغل": "Key is not working", "حط المفتاح الأول": "Add the key first", "بنتأكد من المفتاح…": "Checking the key…", "بزامن الحسابات…": "Syncing accounts…", "مش قادر أزامن": "Could not sync", "اتزامنت": "Synced", "بدأ التنفيذ": "Running started", "السجل اتمسح": "History cleared", "المفتاح اتلصق": "Key pasted", "مفيش حاجة في الكليبورد": "Nothing in the clipboard", "سجّل الدخول في إنستجرام": "Sign in to Instagram", "لصق": "Paste", "تحقق وابدأ": "Verify and start", "البداية": "Start", "الصق مفتاح pr.social، والتطبيق يجيب مهامك ويشتغل عليها بحساباتك.": "Paste your pr.social key and the app fetches your tasks and runs them on your accounts.", "المفتاح بيتوصل التطبيق بـ pr.social": "The key connects the app to pr.social", "المفتاح بيتحفظ على جهازك ومش بيتبعت لحد": "The key stays on your device and is never sent anywhere", "ابدأ من مفتاحك": "Start with your key", "باقي": "left", "ساعة": "h", "دقيقة": "min", "ثانية": "s", "فشل": "Failed", "جاري": "Loading", "قبل": "ago", "المظهر والألوان": "Appearance", "الوضع واللون والخلفية واللغة": "Theme, color, background and language"};
   var ENK = Object.keys(EN).sort(function (a, b) { return b.length - a.length; });
   function tr(s) {
     if (P.lang !== 'en' || !s) return s;
@@ -204,6 +204,75 @@
         '<div><b>دي معاينة للشكل.</b> الشاشات فاضية عن قصد، والتنفيذ والأرباح بيشتغلوا جوه التطبيق.</div></div>';
     }
     return '';
+  }
+
+  var BGNAME = { glow: 'تدرّج', plain: 'بسيط', dots: 'نقاط', grid: 'شبكة' };
+
+  function appearanceHTML() {
+    return '<div class="ahead"><div class="atitle">المظهر والألوان</div>' +
+        '<button class="ax" data-act="menu:close" aria-label="إغلاق"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+      '<div class="arow"><div class="alab">الوضع</div>' +
+        '<div class="seg">' +
+          '<button data-act="theme:dark" class="' + (P.theme === 'dark' ? 'on' : '') + '">غامق</button>' +
+          '<button data-act="theme:light" class="' + (P.theme === 'light' ? 'on' : '') + '">فاتح</button>' +
+        '</div></div>' +
+      '<div class="arow"><div class="alab">لون التطبيق</div></div>' +
+      '<div class="swatches">' + Object.keys(ACCENTS).map(function (k) {
+        return '<button class="sw ' + (P.accent === k ? 'on' : '') + '" data-act="accent:' + k + '" aria-label="لون ' + k + '" style="background:' + ACCENTS[k][0] + '"></button>';
+      }).join('') + '</div>' +
+      '<div class="arow"><div class="alab">الخلفية</div></div>' +
+      '<div class="bgs">' + BG.map(function (k) {
+        return '<button class="bgt ' + (P.bg === k ? 'on' : '') + '" data-act="bg:' + k + '"><i class="p-' + k + '"></i><span>' + BGNAME[k] + '</span></button>';
+      }).join('') + '</div>' +
+      '<div class="adiv"></div>' +
+      '<div class="arow"><div class="alab">اللغة</div>' +
+        '<div class="seg">' +
+          '<button data-act="lang:ar" class="' + (P.lang === 'ar' ? 'on' : '') + '">العربية</button>' +
+          '<button data-act="lang:en" class="' + (P.lang === 'en' ? 'on' : '') + '">English</button>' +
+        '</div></div>';
+  }
+
+  function menuEl() { return document.getElementById('appearanceMenu'); }
+  function menuOpen() { var m = menuEl(); return !!m && m.classList.contains('on'); }
+
+  function positionMenu(trigger) {
+    var m = menuEl(), b = document.getElementById('appearanceBtn') || trigger;
+    var w = Math.min(344, window.innerWidth - 24);
+    var r = (b || trigger).getBoundingClientRect();
+    var top = r.bottom + 8;
+    var left = document.documentElement.getAttribute('dir') === 'ltr' ? r.left : r.right - w;
+    left = Math.max(12, Math.min(left, window.innerWidth - w - 12));
+    if (top + 430 > window.innerHeight) top = Math.max(12, window.innerHeight - 440);
+    m.style.width = w + 'px';
+    m.style.top = top + 'px';
+    m.style.left = left + 'px';
+  }
+
+  function renderAppearance() {
+    var m = menuEl();
+    if (!m) return;
+    m.innerHTML = appearanceHTML();
+    translateDom();
+  }
+
+  function setAppearance(open, trigger) {
+    var m = menuEl(), b = document.getElementById('appearanceBtn');
+    if (!m) return;
+    if (open) {
+      renderAppearance();
+      positionMenu(trigger || b);
+      m.classList.add('on');
+      if (b) b.setAttribute('aria-expanded', 'true');
+    } else {
+      m.classList.remove('on');
+      if (b) b.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function afterPref() {
+    applyPrefs();
+    render();
+    if (menuOpen()) { renderAppearance(); positionMenu(null); }
   }
 
   // ---------- screens ----------
@@ -373,29 +442,11 @@
     var speed = s.speed || 'normal';
     var html = previewNote();
 
-    var BGNAME = { glow: 'تدرّج', plain: 'بسيط', dots: 'نقاط', grid: 'شبكة' };
     html += '<div class="section"><div class="h2">المظهر</div></div>' +
       '<div class="card" style="padding:0">' +
-        '<div class="setrow"><div><div class="t">الوضع</div><div class="d">فاتح أو غامق</div></div>' +
-          '<div class="seg" style="min-width:176px">' +
-            '<button data-act="theme:dark" class="' + (P.theme === 'dark' ? 'on' : '') + '">غامق</button>' +
-            '<button data-act="theme:light" class="' + (P.theme === 'light' ? 'on' : '') + '">فاتح</button>' +
-          '</div></div>' +
-        '<div class="setrow" style="padding-bottom:6px"><div><div class="t">لون التطبيق</div><div class="d">اختار اللون اللي يريحك</div></div></div>' +
-        '<div class="swatches">' + Object.keys(ACCENTS).map(function (k) {
-          return '<button class="sw ' + (P.accent === k ? 'on' : '') + '" data-act="accent:' + k + '" aria-label="لون ' + k + '" style="background:' + ACCENTS[k][0] + '"></button>';
-        }).join('') + '</div>' +
-        '<div class="setrow" style="padding-bottom:6px;border-top:1px solid var(--line-soft)"><div><div class="t">الخلفية</div><div class="d">شكل خلفية الشاشات</div></div></div>' +
-        '<div class="bgs">' + BG.map(function (k) {
-          return '<button class="bgt ' + (P.bg === k ? 'on' : '') + '" data-act="bg:' + k + '"><i class="p-' + k + '"></i><span>' + BGNAME[k] + '</span></button>';
-        }).join('') + '</div>' +
-        '<div class="setrow" style="border-top:1px solid var(--line-soft)"><div><div class="t">اللغة</div><div class="d">لغة واجهة التطبيق</div></div>' +
-          '<div class="seg" style="min-width:176px">' +
-            '<button data-act="lang:ar" class="' + (P.lang === 'ar' ? 'on' : '') + '">العربية</button>' +
-            '<button data-act="lang:en" class="' + (P.lang === 'en' ? 'on' : '') + '">English</button>' +
-          '</div></div>' +
+        '<div class="setrow" data-act="menu:open"><div><div class="t">المظهر والألوان</div>' +
+          '<div class="d">الوضع واللون والخلفية واللغة</div></div><span class="tiny">تغيير</span></div>' +
       '</div>';
-
     html += '<div class="card" style="padding:0">' +
       '<div class="setrow"><div><div class="t">سرعة التنفيذ</div><div class="d">فاصل ' + delayHint(speed) + ' بين كل فعل عشان الحساب ميتقفلش</div></div></div>' +
       '<div class="setrow" style="padding-top:0"><div class="seg" style="width:100%">' +
@@ -549,14 +600,22 @@
       S.route = act.slice(3);
       try { localStorage.setItem('prw.route', S.route); } catch (err) {}
       openDrawer(false);
+      setAppearance(false);
       render();
       if (S.route === 'history') load(true);
       return;
     }
-    if (act.indexOf('theme:') === 0) { P.theme = act.slice(6); savePrefs(); applyPrefs(); render(); return; }
-    if (act.indexOf('accent:') === 0) { P.accent = act.slice(7); savePrefs(); applyPrefs(); render(); return; }
-    if (act.indexOf('bg:') === 0) { P.bg = act.slice(3); savePrefs(); applyPrefs(); render(); return; }
-    if (act.indexOf('lang:') === 0) { P.lang = act.slice(5); savePrefs(); applyPrefs(); render(); return; }
+    if (act === 'menu:open') {
+      var inDrawer = !!el.closest('.sidebar');
+      if (inDrawer) openDrawer(false);
+      setAppearance(!menuOpen(), inDrawer ? null : el);
+      return;
+    }
+    if (act === 'menu:close') { setAppearance(false); return; }
+    if (act.indexOf('theme:') === 0) { P.theme = act.slice(6); savePrefs(); afterPref(); return; }
+    if (act.indexOf('accent:') === 0) { P.accent = act.slice(7); savePrefs(); afterPref(); return; }
+    if (act.indexOf('bg:') === 0) { P.bg = act.slice(3); savePrefs(); afterPref(); return; }
+    if (act.indexOf('lang:') === 0) { P.lang = act.slice(5); savePrefs(); afterPref(); return; }
     if (act === 'start' || act === 'stop' || act === 'pause' || act === 'add' || act === 'login' ||
         act === 'paste' || act === 'verify' || act === 'sync' || act === 'clearHistory' ||
         act === 'changeKey' || act.indexOf('speed:') === 0 || act.indexOf('toggle:') === 0 ||
@@ -652,6 +711,16 @@
     });
   }
 
+  document.addEventListener('click', function (e) {
+    var m = menuEl();
+    if (!m || !m.classList.contains('on')) return;
+    if (m.contains(e.target)) return;
+    if (e.target.closest && e.target.closest('[data-act="menu:open"]')) return;
+    setAppearance(false);
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setAppearance(false); });
+  window.addEventListener('resize', function () { if (menuOpen()) positionMenu(null); });
+
   // ---------- boot ----------
   try { S.route = localStorage.getItem('prw.route') || null; } catch (e) { S.route = null; }
   var qs = (location.search.match(/[?&]route=([a-z]+)/) || [])[1];
@@ -665,6 +734,7 @@
 
   load(false).then(function () {
     render();
+    if (/[?&]menu=1/.test(location.search)) setAppearance(true);
     setInterval(function () {
       if (S.route === 'home' || S.route === 'live') patch();
     }, 2500);
