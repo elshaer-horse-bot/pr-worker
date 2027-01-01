@@ -315,7 +315,7 @@
       wset(d); wloop();
       return Promise.resolve(wstate());
     }
-    if (method === 'stop') { d = wdef(); d.run.running = false; d.run.paused = false; wset(d); wloop(); return Promise.resolve(wstate()); }
+    if (method === 'stop') { d = wdef(); d.run.running = false; d.run.paused = false; d.assignment = null; d.queue = []; wset(d); wloop(); return Promise.resolve(wstate()); }
     if (method === 'pause') { d = wdef(); d.run.paused = !!args.paused; wset(d); return Promise.resolve(wstate()); }
     if (method === 'setSetting') { d = wdef(); d.settings[args.key] = args.value; wset(d); wloop(); return Promise.resolve(wstate()); }
     if (method === 'setLimit') {
@@ -463,7 +463,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012358';
+  var PAGE_BUILD = '202701012401';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -606,6 +606,21 @@
         '<button class="btn ghost" data-act="go:history">السجل</button>' +
       '</div>' +
     '</div>';
+
+    var hC = settings().hourlyCap || 6, dC = settings().dailyCap || 60;
+    html += '<div class="card" style="margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:10px">' +
+      '<div><div class="lab" style="font-size:12px;color:var(--muted)">حدودك</div>' +
+      '<div class="sub" style="margin-top:4px">' + hC + ' في الساعة · ' + dC + ' في اليوم · النهاردة ' + actsSince(86400000) + '</div></div>' +
+      '<button class="btn quiet sm" data-act="go:settings">تعديل</button>' +
+    '</div>';
+
+    if (!connected()) {
+      html += '<div class="card" style="margin-top:14px">' +
+        '<div class="lab" style="font-size:12px;color:var(--muted)">دخول الحساب</div>' +
+        '<div class="sub" style="margin-top:6px">سجّل دخول إنستجرام مرة واحدة، وإحنا بنحفظ الجلسة بس — مش بنشوف ولا بنخزن الباسورد.</div>' +
+        '<button class="btn" data-act="go:login" style="margin-top:12px">دخول الحساب</button>' +
+      '</div>';
+    }
 
     html += '<div class="stats">' +
       '<div class="stat"><div class="v num">' + connected() + '/' + list.length + '</div><div class="k">حسابات شغالة</div></div>' +
@@ -791,6 +806,26 @@
     return html;
   }
 
+  function screenLogin() {
+    var row = function (k, v) {
+      return '<div style="display:flex;justify-content:space-between;gap:12px;padding:10px 2px;border-bottom:1px solid rgba(255,255,255,.06)">' +
+        '<b style="font-size:13px">' + k + '</b><span style="font-size:13px;color:var(--muted)">' + v + '</span></div>';
+    };
+    return '<div class="keywrap">' +
+      '<div class="mark"><img src="icon-192.png" alt="" width="62" height="62"></div>' +
+      '<h2>دخول الحساب</h2>' +
+      '<p class="sub">التسجيل بيتم في صفحة إنستجرام نفسها، مش عندنا.</p>' +
+      '<div class="card" style="text-align:start">' +
+        row('الباسورد', 'مش بنشوفه ومش بنخزنه') +
+        row('اللي بنحفظه', 'الجلسة على الجهاز بس') +
+        row('أول مرة', 'ممكن إنستجرام يطلب كود تأكيد') +
+      '</div>' +
+      '<button class="btn block" data-act="igopen" style="margin-top:14px">افتح إنستجرام وسجّل الدخول</button>' +
+      '<button class="btn ghost block" data-act="igdoney" style="margin-top:10px">تمام، دخلت</button>' +
+      '<div class="sub" style="font-size:12px;margin-top:12px">في تطبيق الموبايل الشاشة دي بتفتح إنستجرام جوّه التطبيق والجلسة تفضل محفوظة. في المتصفح بنفتحه في تاب جديد.</div>' +
+    '</div>';
+  }
+
   function screenStart() {
     return '<div class="keywrap">' +
       '<div class="mark"><img src="icon-192.png" alt="" width="62" height="62"></div>' +
@@ -875,7 +910,7 @@
 
   function render() {
     if (!S.route) S.route = IS_APP ? 'home' : 'home';
-    var fn = { home: screenHome, accounts: screenAccounts, live: screenLive, history: screenHistory, settings: screenSettings, start: screenStart }[S.route] || screenHome;
+    var fn = { home: screenHome, accounts: screenAccounts, live: screenLive, history: screenHistory, settings: screenSettings, start: screenStart, login: screenLogin }[S.route] || screenHome;
     document.getElementById('view').innerHTML = fn();
     renderNav();
     renderBottomNav();
@@ -979,6 +1014,8 @@
       });
       return;
     }
+    if (act === 'igopen') { window.open('https://www.instagram.com/accounts/login/', '_blank', 'noopener'); toast('سجّل الدخول في إنستجرام'); return; }
+    if (act === 'igdoney') { toast('تمام — الجلسة بتتحفظ على الجهاز'); S.route = 'home'; render(); return; }
     if (act === 'changeKey') { S.route = 'start'; openDrawer(false); render(); return; }
     if (act === 'sync') {
       toast('بزامن الحسابات…');
