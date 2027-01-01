@@ -245,7 +245,8 @@
       settings: d.settings, accounts: d.accounts, totals: wtotals(d),
       worker: {
         running: !!d.run.running, paused: !!d.run.paused, note: '',
-        available: null, lastApi: d.run.lastApi || '', current: {}, queue: []
+        available: null, lastApi: d.run.lastApi || '', current: {}, queue: [],
+        slots: (d.run.slots || []).map(function (x) { return { username: x.username, until: x.until }; })
       },
       history: (d.history || []).slice(0, 60), today: '', now: Date.now()
     };
@@ -572,7 +573,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012432';
+  var PAGE_BUILD = '202701012436';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
