@@ -350,6 +350,11 @@
     if (method === 'addAccount' || method === 'relogin') {
       return Promise.resolve({ ok: false, message: 'تسجيل دخول إنستجرام مش ممكن من المتصفح: إنستجرام مش بيسمح لموقع تاني يقرا الجلسة. ده بيتم جوه التطبيق على الموبايل.' });
     }
+    if (method === 'setPhoto') {
+      d = wdef();
+      (d.accounts || []).forEach(function (a) { if (a.username === args.username) a.photo = args.photo || ''; });
+      wset(d); return Promise.resolve(wstate());
+    }
     if (method === 'removeAccount') {
       d = wdef(); d.accounts = (d.accounts || []).filter(function (a) { return a.username !== args.username; });
       wset(d); return Promise.resolve(wstate());
@@ -435,7 +440,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012345';
+  var PAGE_BUILD = '202701012351';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -641,7 +646,7 @@
 
       html += '<div class="card acc" data-act="menu" data-user="' + esc(a.username) + '">' +
         '<div class="top">' +
-          '<div class="avatar"><span>' + esc((a.username || '?').charAt(0).toUpperCase()) + '</span></div>' +
+          '<div class="avatar">' + (a.photo ? '<img src="' + esc(a.photo) + '" alt="">' : '<span>' + esc((a.username || '?').charAt(0).toUpperCase()) + '</span>') + '</div>' +
           '<div class="who"><div class="name">@' + esc(a.username) + '</div><div class="meta">' + esc(meta) + '</div></div>' +
           tag +
         '</div>' +
@@ -999,6 +1004,37 @@
     if (e.target.id === 'sheet') e.currentTarget.classList.remove('on');
   });
 
+  function pickPhoto(username) {
+    var inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = 'image/*';
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.addEventListener('change', function () {
+      var f = inp.files && inp.files[0];
+      if (!f) { inp.remove(); return; }
+      var rd = new FileReader();
+      rd.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var c = document.createElement('canvas');
+          c.width = 160; c.height = 160;
+          var g = c.getContext('2d');
+          var s = Math.min(img.width, img.height);
+          g.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 160, 160);
+          var url = c.toDataURL('image/jpeg', 0.82);
+          call('setPhoto', { username: username, photo: url }).then(function (res) {
+            if (res && res.accounts) { S.state = res; render(); toast('صورة الحساب اتغيرت'); }
+          });
+        };
+        img.src = rd.result;
+      };
+      rd.readAsDataURL(f);
+      inp.remove();
+    });
+    inp.click();
+  }
+
   function openMenu(username) {
     var acc = accounts().filter(function (a) { return a.username === username; })[0];
     if (!acc) return;
@@ -1006,8 +1042,9 @@
     var body = document.getElementById('sheetBody');
     body.innerHTML = '<h3>@' + esc(username) + '</h3>' +
       '<p class="sub" style="font-size:12.5px">' + esc(acc.status === 'needs_login' ? 'الجلسة خلصت' : (stopped ? 'الحساب موقوف' : 'الحساب شغال')) + '</p>' +
+      '<button class="btn ghost block" data-sheet="photo">صورة الحساب في التطبيق</button>' +
+      '<div class="sub" style="font-size:12px;margin:8px 2px 12px">pr.social مش بيرجّع صورة البروفايل، فاختار صورة للحساب من جهازك وتظهر هنا بشكل دائري.</div>' +
       '<a class="btn ghost block" href="https://www.instagram.com/' + encodeURIComponent(username) + '/" target="_blank" rel="noopener">افتح الحساب على إنستجرام</a>' +
-      '<div class="sub" style="font-size:12px;margin:8px 2px 12px">صورة البروفايل بتتغيّر من إنستجرام نفسه — التطبيق مش بيغيّرها.</div>' +
       '<button class="btn ghost block" data-sheet="login">تسجيل الدخول من جديد</button>' +
       '<button class="btn ghost block" data-sheet="toggle">' + (stopped ? 'شغّل الحساب' : 'وقّف الحساب') + '</button>' +
       '<button class="btn quiet block" data-sheet="del">امسح الحساب من الجهاز</button>';
@@ -1016,6 +1053,7 @@
       b.addEventListener('click', function () {
         var a = b.getAttribute('data-sheet');
         document.getElementById('sheet').classList.remove('on');
+        if (a === 'photo') { pickPhoto(username); return; }
         if (a === 'login') { call('relogin', { username: username }); return; }
         if (a === 'toggle') {
           call('setAccountStatus', { username: username, status: stopped ? 'connected' : 'stopped' })
