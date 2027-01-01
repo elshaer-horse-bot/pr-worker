@@ -339,3 +339,8 @@ html[data-theme="light"] .amenu{box-shadow:0 18px 44px rgba(12,19,16,.16)}
 .amenu .bgt span{font-size:9px;bottom:3px}
 .amenu .seg{width:100%;margin:0}
 .amenu .adiv{height:1px;background:var(--line-soft);margin:8px 0 0}
+
+/* desktop: keep the sidebar in place for LTR too (must come after the LTR base rules) */
+@media (min-width:900px){
+  html[dir="ltr"] .sidebar{transform:none;right:auto;left:0}
+}
