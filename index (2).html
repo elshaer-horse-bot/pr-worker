@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080A09">
+<title>PR Worker — معاينة الشكل</title>
+<meta name="description" content="معاينة شاشات تطبيق PR Worker">
+<style>
+:root{
+  --bg:#080A09;
+  --bg2:#0C0F0E;
+  --card:#121514;
+  --card2:#0E1110;
+  --line:#1E2321;
+  --green:#2BE07C;
+  --green-soft:rgba(43,224,124,.12);
+  --green-line:rgba(43,224,124,.35);
+  --text:#F2F5F3;
+  --muted:#8A938E;
+  --amber:#D9A24B;
+  --red:#E4695B;
+  --r:22px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%}
+body{
+  background:
+    radial-gradient(120% 60% at 100% 0%, rgba(43,224,124,.10), rgba(8,10,9,0) 60%),
+    radial-gradient(90% 50% at 0% 0%, rgba(43,224,124,.05), rgba(8,10,9,0) 55%),
+    var(--bg);
+  color:var(--text);
+  font-family:-apple-system,"Noto Sans Arabic","Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif;
+  direction:rtl;
+  -webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+#app{min-height:100vh;display:flex;flex-direction:column}
+main{
+  flex:1;
+  width:100%;
+  max-width:720px;
+  margin:0 auto;
+  padding:26px 18px 108px;
+}
+.boot{color:var(--muted);text-align:center;padding:60px 0}
+
+/* ---------- icons & bidi ---------- */
+svg{display:inline-block;vertical-align:middle;flex:0 0 auto}
+.btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8}
+.note svg{width:16px;height:16px}
+.hint svg{width:18px;height:18px;margin-top:2px}
+.name,.t1,.t2,.meta,.setrow .t,.setrow .d{unicode-bidi:plaintext}
+.num-ltr{direction:ltr;unicode-bidi:isolate;display:inline-block}
+
+/* ---------- typography ---------- */
+h1{font-size:30px;line-height:1.25;margin:0 0 10px;font-weight:800;letter-spacing:-.2px}
+h2{font-size:22px;margin:0 0 6px;font-weight:800}
+h3{font-size:15px;margin:0;font-weight:700;color:var(--text)}
+p{margin:0}
+.sub{color:var(--muted);font-size:14px;line-height:1.7}
+.tiny{font-size:12px;color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+.mono{font-variant-numeric:tabular-nums;letter-spacing:.5px}
+
+/* ---------- header ---------- */
+.head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:20px}
+.head .titles{flex:1;min-width:0}
+.head h2,.head h1{margin:0}
+.head .sub{margin-top:4px}
+.iconbtn{
+  width:44px;height:44px;border-radius:14px;border:1px solid var(--line);
+  background:var(--card);color:var(--text);display:grid;place-items:center;font-size:20px;flex:0 0 auto;
+}
+.iconbtn:active{background:#191D1B}
+
+/* ---------- cards ---------- */
+.card{
+  background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,0)) , var(--card);
+  border:1px solid var(--line);
+  border-radius:var(--r);
+  padding:18px;
+  margin-bottom:14px;
+}
+.card.flat{background:var(--card2)}
+.card.glow{border-color:var(--green-line);box-shadow:0 0 0 1px rgba(43,224,124,.06),0 18px 40px -28px rgba(43,224,124,.5)}
+
+/* ---------- chips ---------- */
+.chip{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:6px 12px;border-radius:999px;font-size:12.5px;font-weight:700;
+  border:1px solid var(--line);background:#171B19;color:var(--muted);
+}
+.chip.ok{color:var(--green);background:var(--green-soft);border-color:rgba(43,224,124,.3)}
+.chip.warn{color:var(--amber);background:rgba(217,162,75,.12);border-color:rgba(217,162,75,.3)}
+.chip.off{color:#A6ADA9;background:#1A1E1C}
+.chip.dot::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}
+
+/* ---------- buttons ---------- */
+.btn{
+  width:100%;border:0;border-radius:18px;padding:16px;font-size:16px;font-weight:800;
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  background:var(--green);color:#04150C;font-family:inherit;
+  box-shadow:0 14px 34px -18px rgba(43,224,124,.9);
+}
+.btn:active{transform:translateY(1px)}
+.btn.ghost{background:#171B19;color:var(--text);border:1px solid var(--line);box-shadow:none}
+.btn.dark{background:#1B201E;color:var(--text);border:1px solid var(--line);box-shadow:none}
+.btn.small{padding:11px 16px;font-size:14px;border-radius:14px;width:auto}
+.btn.link{background:transparent;box-shadow:none;color:var(--muted);font-weight:600;font-size:14px;padding:12px}
+.btn:disabled{opacity:.55}
+
+/* ---------- start screen ---------- */
+.start{min-height:calc(100vh - 140px);display:flex;flex-direction:column;justify-content:center;padding:8px 0 0}
+.logo{
+  width:96px;height:96px;border-radius:30px;margin:0 0 26px auto;
+  background:linear-gradient(180deg,#39F08A,#1FC86A);
+  display:grid;place-items:center;
+  box-shadow:0 22px 60px -22px rgba(43,224,124,.85),0 0 0 10px rgba(43,224,124,.06);
+}
+.logo svg{width:44px;height:44px}
+.field{position:relative;display:flex;gap:10px;align-items:center}
+.field input{
+  flex:1;background:#0A0D0C;border:1px solid var(--line);border-radius:16px;
+  color:var(--text);font-size:15px;padding:16px;font-family:inherit;letter-spacing:.5px;min-width:0;
+}
+.field input:focus{outline:none;border-color:var(--green-line)}
+.pastebtn{
+  border:1px solid var(--green-line);background:var(--green-soft);color:var(--green);
+  border-radius:14px;padding:13px 16px;font-weight:800;font-size:14px;font-family:inherit;flex:0 0 auto;
+}
+.note{display:flex;gap:8px;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px;margin-top:14px}
+.foot{position:fixed;bottom:0;left:0;right:0;padding:16px 20px calc(16px + env(safe-area-inset-bottom));text-align:center;color:#6E7671;font-size:12px;background:linear-gradient(0deg,var(--bg) 60%,rgba(8,10,9,0))}
+.label{font-size:13px;color:var(--muted);margin-bottom:10px;display:block}
+
+/* ---------- account cards ---------- */
+.acc{display:flex;flex-direction:column;gap:14px}
+.acc .top{display:flex;align-items:center;gap:12px}
+.acc .who{flex:1;min-width:0}
+.acc .name{font-size:17px;font-weight:800;direction:ltr;text-align:right}
+.acc .meta{font-size:12.5px;color:var(--muted);margin-top:3px}
+.avatar{
+  width:52px;height:52px;border-radius:50%;flex:0 0 auto;position:relative;
+  display:grid;place-items:center;font-weight:800;font-size:18px;color:#0A0D0C;
+  background:conic-gradient(from 200deg,#F5C542,#E14E7A,#B45CE0,#2BE07C,#F5C542);
+}
+.avatar span{width:44px;height:44px;border-radius:50%;background:#151917;color:var(--text);display:grid;place-items:center}
+.bar{height:8px;border-radius:99px;background:#1B201E;overflow:hidden}
+.bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#1FC86A,#2BE07C)}
+.barrow{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted)}
+.barrow .bar{flex:1}
+.hint{
+  display:flex;gap:10px;align-items:flex-start;background:var(--green-soft);border:1px solid rgba(43,224,124,.25);
+  border-radius:18px;padding:14px;color:#BFE9D3;font-size:13px;line-height:1.7
+}
+
+/* ---------- home ---------- */
+.balance{position:relative}
+.balance .amount{font-size:44px;font-weight:900;letter-spacing:-1px;direction:ltr;text-align:right;margin:6px 0 18px}
+.balance .row{display:flex;gap:10px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px 10px;text-align:center}
+.tile b{display:block;font-size:24px;font-weight:900;margin-bottom:4px;font-variant-numeric:tabular-nums}
+.tile span{font-size:11.5px;color:var(--muted);line-height:1.4;display:block}
+.sectitle{display:flex;align-items:center;justify-content:space-between;margin:6px 0 12px}
+.sectitle h3{font-size:15px;color:var(--text)}
+.sectitle a{color:var(--muted);font-size:12.5px;text-decoration:none}
+
+/* ---------- list rows ---------- */
+.rows{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:15px 16px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .act-ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:#1A2023;color:#7FB6FF;flex:0 0 auto}
+.row .act-ico.like{background:#1B2A22;color:var(--green)}
+.row .act-ico svg{width:19px;height:19px}
+.row .txt{flex:1;min-width:0}
+.row .txt .t1{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .txt .t2{font-size:12px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .money{font-size:14px;font-weight:800;color:var(--green);direction:ltr;flex:0 0 auto}
+.row .money.mut{color:var(--muted)}
+
+/* ---------- live ---------- */
+.live .cur{border-color:var(--green-line);background:linear-gradient(180deg,rgba(43,224,124,.08),rgba(43,224,124,0)),var(--card)}
+.live .doin{display:flex;align-items:center;gap:10px;justify-content:space-between;margin:16px 0 12px}
+.live .big{font-size:17px;font-weight:800}
+.live .pbar{height:10px;border-radius:99px;background:#1B201E;overflow:hidden;margin-bottom:10px}
+.live .pbar>i{display:block;height:100%;background:linear-gradient(90deg,#1FC86A,#2BE07C)}
+.live .stat{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted)}
+.live .actions{display:flex;gap:10px;margin-top:16px}
+
+/* ---------- history ---------- */
+.week .amount{font-size:40px;font-weight:900;direction:ltr;text-align:right;letter-spacing:-1px}
+.chart{display:flex;align-items:flex-end;gap:10px;height:110px;margin-top:16px;direction:ltr}
+.chart .b{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;height:100%;justify-content:flex-end}
+.chart .b i{display:block;width:100%;border-radius:10px;background:#1E2422;min-height:8px}
+.chart .b.on i{background:linear-gradient(180deg,#39F08A,#1FC86A)}
+.chart .b span{font-size:11px;color:var(--muted)}
+.filters{display:flex;gap:8px;margin:16px 0 12px}
+.filters button{
+  border:1px solid var(--line);background:var(--card);color:var(--muted);
+  border-radius:999px;padding:9px 18px;font-size:13px;font-weight:700;font-family:inherit
+}
+.filters button.on{background:var(--green);color:#04150C;border-color:var(--green)}
+
+/* ---------- settings ---------- */
+.seg{display:flex;gap:6px;background:#0C100E;border:1px solid var(--line);border-radius:16px;padding:6px}
+.seg button{
+  flex:1;border:0;background:transparent;color:var(--muted);font-family:inherit;
+  padding:12px 6px;border-radius:12px;font-size:14px;font-weight:800
+}
+.seg button.on{background:var(--green);color:#04150C}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border-bottom:1px solid var(--line)}
+.setrow:last-child{border-bottom:0}
+.setrow .t{font-size:15px;font-weight:700}
+.setrow .d{font-size:12px;color:var(--muted);margin-top:3px}
+.stepper{display:flex;align-items:center;gap:10px;direction:ltr}
+.stepper button{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:#171B19;color:var(--text);font-size:16px;font-family:inherit}
+.stepper b{min-width:44px;text-align:center;font-size:15px;font-variant-numeric:tabular-nums}
+.switch{width:52px;height:30px;border-radius:99px;background:#232927;position:relative;transition:.2s;flex:0 0 auto}
+.switch.on{background:var(--green)}
+.switch i{position:absolute;top:3px;right:3px;width:24px;height:24px;border-radius:50%;background:#0A0D0C;transition:.2s}
+.switch.on i{right:25px;background:#04150C}
+
+/* ---------- nav ---------- */
+#nav{
+  position:fixed;bottom:0;left:0;right:0;z-index:20;
+  display:flex;align-items:center;justify-content:space-around;
+  padding:10px 6px calc(8px + env(safe-area-inset-bottom));
+  background:rgba(10,13,12,.92);backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);
+}
+#nav button{
+  border:0;background:transparent;color:var(--muted);font-family:inherit;
+  display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11px;font-weight:700;
+  padding:6px 10px;border-radius:14px;min-width:62px
+}
+#nav button svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.7}
+#nav button.on{color:var(--green)}
+#nav .brand{display:none}
+
+/* ---------- toast / sheet ---------- */
+.toast{
+  position:fixed;left:50%;transform:translateX(-50%) translateY(20px);bottom:96px;
+  background:#1B211E;color:var(--text);border:1px solid var(--line);
+  padding:12px 18px;border-radius:14px;font-size:13.5px;opacity:0;pointer-events:none;transition:.22s;z-index:50;max-width:88vw;text-align:center
+}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+.sheet-wrap{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center;z-index:60;padding:16px}
+.sheet-wrap.on{display:flex}
+.sheet{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:20px;width:100%;max-width:520px;margin-bottom:12px}
+.sheet h3{margin-bottom:10px}
+.sheet .btn{margin-top:14px}
+
+/* ---------- tablet ---------- */
+@media (min-width:600px){
+  main{max-width:760px;padding:32px 28px 160px}
+  .tiles{grid-template-columns:repeat(3,1fr)}
+  .start{min-height:calc(100vh - 180px);align-items:center;text-align:center}
+  .start .logo{margin:0 auto 26px}
+  .start .inner{max-width:520px;width:100%}
+  .balance .amount{font-size:52px}
+  #nav{
+    left:50%;right:auto;transform:translateX(-50%);bottom:16px;
+    width:min(560px,92vw);border:1px solid var(--line);border-radius:24px;
+    padding:8px;box-shadow:0 24px 50px -30px rgba(0,0,0,.9)
+  }
+  .foot{display:none}
+}
+
+/* ---------- desktop / large windows ---------- */
+@media (min-width:1024px){
+  #app{
+    display:grid;
+    grid-template-columns:280px minmax(0,1fr);
+    grid-template-areas:"nav main";
+    gap:0;
+    min-height:100vh;
+  }
+  main{
+    grid-area:main;max-width:1040px;margin:0 auto;padding:40px 48px 56px;
+  }
+  #nav{
+    grid-area:nav;position:sticky;top:0;left:auto;right:auto;transform:none;
+    height:100vh;width:auto;border:0;border-left:1px solid var(--line);
+    border-radius:0;box-shadow:none;background:rgba(10,13,12,.7);
+    flex-direction:column;justify-content:flex-start;align-items:stretch;gap:6px;
+    padding:28px 18px;backdrop-filter:none;
+  }
+  #nav button{
+    flex-direction:row;justify-content:flex-start;gap:12px;font-size:14px;
+    padding:13px 16px;border-radius:14px;min-width:0;width:100%;
+  }
+  #nav button.on{background:var(--green-soft)}
+  #nav .brand{
+    display:flex;align-items:center;gap:10px;margin:0 4px 22px;font-size:17px;font-weight:900;
+    color:var(--text);padding-bottom:18px;border-bottom:1px solid var(--line)
+  }
+  #nav .brand i{
+    width:34px;height:34px;border-radius:11px;background:linear-gradient(180deg,#39F08A,#1FC86A);
+    display:grid;place-items:center
+  }
+  #nav .brand i svg{width:18px;height:18px;stroke:#04150C;fill:#04150C;stroke-width:0}
+  #nav .spacer{flex:1}
+  .home-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:18px;align-items:start}
+  .home-grid .col{min-width:0}
+  .balance .amount{font-size:56px}
+  .two-col{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+  .start{align-items:flex-start;text-align:right}
+  .start .logo{margin:0 0 26px 0}
+  h1{font-size:36px}
+  .week .amount{font-size:46px}
+}
+@media (min-width:1440px){
+  main{max-width:1180px;padding:48px 64px}
+  #app{grid-template-columns:300px minmax(0,1fr)}
+}
+
+.preview-bar{position:sticky;top:0;z-index:80;display:flex;gap:10px;align-items:center;justify-content:space-between;
+  padding:9px 12px;background:#10231A;border-bottom:1px solid rgba(43,224,124,.28);color:#BFE9D3;font-size:12px;flex-wrap:wrap;line-height:1.5}
+.preview-bar b{color:#2BE07C}
+.preview-bar .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.preview-bar .peek{background:transparent;border:1px solid rgba(43,224,124,.45);color:#BFE9D3;font-family:inherit;font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:12px;cursor:pointer;white-space:nowrap}
+.preview-bar .dl{background:#2BE07C;color:#04150C;text-decoration:none;font-weight:800;padding:8px 14px;border-radius:12px;white-space:nowrap;font-size:12.5px}
+@media (min-width:1024px){#app{grid-template-areas:"nav main";} .preview-bar{padding:10px 22px}}
+</style>
+</head>
+<body>
+
+<div class="preview-bar">
+  <span><b>معاينة الشكل</b> — البيانات اللي جوه أمثلة، مش شغل حقيقي.</span>
+  <span class="acts"><button id="startToggle" class="peek">شاشة البداية</button><a class="dl" href="PR-Worker-1.0.1.apk" download>نزّل APK</a></span>
+</div>
+
+<div id="app">
+  <main id="view"><div class="boot">…</div></main>
+  <nav id="nav"></nav>
+</div>
+<div id="toast" class="toast"></div>
+<div id="sheet" class="sheet-wrap"><div class="sheet"><div id="sheetBody"></div><button class="btn ghost" id="sheetClose">إغلاق</button></div></div>
+<script>
+window.MOCK_STATE = {
+  key: "prsa_preview_only", hasKey: true,
+  settings: {speed:"normal", dailyCap:80, testMode:true, notifications:true},
+  accounts: [
+    {username:"ali.style", status:"connected", todayCount:42, cap:100, lastActionAt: Date.now()-4000},
+    {username:"sara.shop", status:"needs_login", todayCount:0, cap:80, lastActionAt: Date.now()-7200000},
+    {username:"nour.store", status:"stopped", todayCount:12, cap:80, lastActionAt: Date.now()-3600000}
+  ],
+  totals: {todayCount:68, weekCount:214, totalCount:912, todayEarn:2.15, weekEarn:8.60, totalEarn:12.40, pending:0.42,
+    bars:[{v:1.1,d:"س"},{v:3.4,d:"ح"},{v:1.9,d:"ن"},{v:2.6,d:"ث"},{v:0.4,d:"ر"},{v:2.2,d:"خ"},{v:1.2,d:"ج"}]},
+  worker: {running:true, paused:false, note:"بيشتغل", available:12, lastApi:"خدمات إنستجرام: 4 من 9",
+    current:{account:"ali.style", action:"follow", target:"@design.daily", progress:42, nextIn:12},
+    queue:[{account:"ali.style", action:"like", target:"@nour.cafe", state:"تم"},
+           {account:"ali.style", action:"follow", target:"@design.daily", state:"جاري"},
+           {account:"sara.shop", action:"like", target:"@sara.styles", state:"بعدين"}]},
+  history: [
+    {t:Date.now()-3000, acc:"ali.style", act:"follow", target:"@design.daily", reward:0.03, st:"ok"},
+    {t:Date.now()-60000, acc:"sara.shop", act:"like", target:"@mo.fitness", reward:0.01, st:"on_check"},
+    {t:Date.now()-240000, acc:"ali.style", act:"follow", target:"@nour.cafe", reward:0.03, st:"ok"},
+    {t:Date.now()-300000, acc:"ali.style", act:"like", target:"@sara.styles", reward:0.01, st:"ok"}
+  ],
+  today: "2027-01-01", now: Date.now()
+};
+window.Android = {
+  call: function (id, method, args) {
+    var data;
+    if (method === "worker") data = window.MOCK_STATE.worker;
+    else if (method === "state") data = window.MOCK_STATE;
+    else if (method === "paste") data = {ok:false, text:""};
+    else data = {ok:true};
+    setTimeout(function () { window.PRW && PRW.resolve(id, JSON.parse(JSON.stringify(data))); }, 6);
+  }
+};
+</script>
+<script>/* PR Worker — UI */
+(function () {
+  'use strict';
+
+  var S = { state: null, route: 'home', filter: 'all', seq: 0, pending: {}, timer: null };
+
+  var ICON = {
+    bolt: '<svg viewBox="0 0 24 24" fill="#04150C"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>',
+    home: '<svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>',
+    users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16 5.2a3 3 0 0 1 0 5.6"/><path d="M17.5 14.4c2 .7 3.2 2.4 3.2 5.6"/></svg>',
+    boltLine: '<svg viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
+    gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 2.6 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9.5 4a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21.4 11a2 2 0 1 1 0 4z"/></svg>',
+    follow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="8" r="3.2"/><path d="M4 19.5c0-2.8 2.7-4.8 6-4.8s6 2 6 4.8"/><path d="M18 8v5M15.5 10.5h5"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20s-7-4.6-7-9.3A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.7C19 15.4 12 20 12 20z"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>',
+    wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 12.5 9 17.5 20 6.5"/></svg>',
+    back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7"/></svg>'
+  };
+
+  var NAV = [
+    { k: 'home', t: 'الرئيسية', i: 'home' },
+    { k: 'accounts', t: 'الحسابات', i: 'users' },
+    { k: 'live', t: 'التنفيذ', i: 'boltLine' },
+    { k: 'history', t: 'السجل', i: 'clock' },
+    { k: 'settings', t: 'الإعدادات', i: 'gear' }
+  ];
+
+  // ---------- bridge ----------
+  function call(method, args) {
+    return new Promise(function (resolve) {
+      var id = 'c' + (++S.seq);
+      S.pending[id] = resolve;
+      try {
+        Android.call(id, method, JSON.stringify(args || {}));
+      } catch (e) {
+        delete S.pending[id];
+        resolve({ ok: false, message: 'مش قادر أكلم التطبيق' });
+      }
+    });
+  }
+
+  window.PRW = {
+    resolve: function (id, data) {
+      var fn = S.pending[id];
+      if (fn) { delete S.pending[id]; fn(data); }
+    },
+    refresh: function () { load(true); }
+  };
+
+  // ---------- helpers ----------
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function money(v) { return '$' + (Math.round((Number(v) || 0) * 100) / 100).toFixed(2); }
+  function n(v) { return String(Number(v) || 0); }
+  function ago(ts) {
+    if (!ts) return '—';
+    var d = Date.now() - ts;
+    if (d < 60000) return 'قبل ' + Math.max(1, Math.round(d / 1000)) + ' ثانية';
+    if (d < 3600000) return 'قبل ' + Math.round(d / 60000) + ' دقيقة';
+    if (d < 86400000) return 'قبل ' + Math.round(d / 3600000) + ' ساعة';
+    return 'قبل ' + Math.round(d / 86400000) + ' يوم';
+  }
+  function clock(ts) {
+    try {
+      return new Date(ts).toLocaleTimeString('ar-EG-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return ''; }
+  }
+  function todayLabel() {
+    try {
+      return new Date().toLocaleDateString('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
+    } catch (e) { return ''; }
+  }
+  function actLabel(a) { return a === 'like' ? 'لايك على' : 'متابعة'; }
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('on');
+    clearTimeout(t._h);
+    t._h = setTimeout(function () { t.classList.remove('on'); }, 2600);
+  }
+  function accounts() { return (S.state && S.state.accounts) || []; }
+  function totals() { return (S.state && S.state.totals) || {}; }
+  function worker() { return (S.state && S.state.worker) || {}; }
+  function settings() { return (S.state && S.state.settings) || {}; }
+  function connectedCount() {
+    return accounts().filter(function (a) { return a.status === 'connected'; }).length;
+  }
+
+  function statusChip(a) {
+    if (a.status === 'connected') return '<span class="chip ok">متصل</span>';
+    if (a.status === 'needs_login') return '<span class="chip warn">محتاج دخول</span>';
+    return '<span class="chip off">متوقف</span>';
+  }
+  function accMeta(a) {
+    if (a.status === 'needs_login') return 'الجلسة خلصت، سجّل الدخول تاني';
+    if (a.status === 'stopped') return a.lastError || 'موقوف من عندك';
+    if (a.lastActionAt) return 'آخر فعل ' + ago(a.lastActionAt);
+    return 'جاهز يبدأ';
+  }
+
+  // ---------- screens ----------
+  function renderStart() {
+    var key = (S.state && S.state.key) || '';
+    return '<div class="start"><div class="inner">' +
+      '<div class="logo">' + ICON.bolt + '</div>' +
+      '<h1>ابدأ من مفتاحك</h1>' +
+      '<p class="sub">الصق مفتاح pr.social، والتطبيق يجيب مهامك ويشتغل عليها بحساباتك.</p>' +
+      '<div class="card" style="margin-top:22px">' +
+        '<label class="label">مفتاح pr.social</label>' +
+        '<div class="field">' +
+          '<input id="keyInput" type="text" dir="ltr" placeholder="prsa_..." autocomplete="off" spellcheck="false" value="' + esc(key) + '">' +
+          '<button class="pastebtn" data-act="paste">لصق</button>' +
+        '</div>' +
+        '<div class="note">' + ICON.check + '<span>المفتاح بيتحفظ على جهازك ومش بيتبعت لحد.</span></div>' +
+      '</div>' +
+      '<button class="btn" data-act="verify">تحقق وابدأ</button>' +
+      '<button class="btn link" data-act="howto">إزاي أجيب المفتاح؟</button>' +
+      '</div></div>' +
+      '<div class="foot">المفتاح والحسابات على جهازك، من غير سيرفر في النص</div>';
+  }
+
+  function renderAccounts() {
+    var list = accounts();
+    var html = '<div class="head">' +
+      '<div class="titles"><h2>حساباتي</h2><div class="sub">' + list.length + ' حسابات · ' + connectedCount() + ' شغالين</div></div>' +
+      '<button class="iconbtn" data-act="add">' + ICON.plus + '</button>' +
+      '</div>';
+
+    if (!list.length) {
+      html += '<div class="card flat" style="text-align:center;padding:34px 20px">' +
+        '<h3 style="margin-bottom:8px">مفيش حسابات لسه</h3>' +
+        '<p class="sub">ضيف حساب إنستجرام، سجّل الدخول مرة واحدة، وبعدها التطبيق يشتغل عليه لوحده.</p>' +
+        '</div>';
+    }
+
+    list.forEach(function (a) {
+      var cap = a.cap || settings().dailyCap || 80;
+      var used = a.todayCount || 0;
+      var pct = Math.min(100, Math.round(used * 100 / Math.max(1, cap)));
+      var initial = (a.username || '?').substring(0, 1).toUpperCase();
+      html += '<div class="card acc" data-act="menu" data-user="' + esc(a.username) + '">' +
+        '<div class="top">' +
+          '<div class="avatar"><span>' + esc(initial) + '</span></div>' +
+          '<div class="who"><div class="name">@' + esc(a.username) + '</div><div class="meta">' + esc(accMeta(a)) + '</div></div>' +
+          statusChip(a) +
+        '</div>' +
+        '<div class="barrow"><div class="bar"><i style="width:' + pct + '%"></i></div><span class="num num-ltr">' + used + ' / ' + cap + '</span></div>' +
+        (a.status === 'needs_login'
+          ? '<button class="btn small ghost" data-act="login" data-user="' + esc(a.username) + '">سجّل الدخول</button>'
+          : '') +
+        '</div>';
+    });
+
+    html += '<div class="hint">' + ICON.check +
+      '<span>كل حساب محتاج تسجيل دخول مرة واحدة بس، وبعدها بيفضل شغال. لو إنستجرام فصل الجلسة، هيظهر «محتاج دخول».</span></div>';
+    html += '<button class="btn" data-act="add" style="margin-top:16px">+ ضيف حساب إنستجرام</button>';
+    return html;
+  }
+
+  function renderHome() {
+    var t = totals(), w = worker(), list = accounts();
+    var running = !!w.running;
+    var recent = ((S.state && S.state.history) || []).slice(0, 3);
+    var avail = (w.available == null ? null : w.available);
+
+    var html = '<div class="head">' +
+      '<div class="titles"><h2>أهلاً علي</h2><div class="sub">' + todayLabel() + '</div></div>' +
+      '<span class="chip ' + (running ? 'ok' : 'off') + ' dot" id="homeStatus">' + (running ? (w.paused ? 'متوقف مؤقتاً' : 'شغال') : 'واقف') + '</span>' +
+      '</div>';
+
+    html += '<div class="home-grid"><div class="col">';
+    html += '<div class="card balance glow">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between">' +
+        '<span class="tiny">الرصيد</span>' +
+        '<span class="chip ok"><span class="num-ltr">+' + money(t.todayEarn) + '</span> النهاردة</span>' +
+      '</div>' +
+      '<div class="amount num">' + money(t.totalEarn) + '</div>' +
+      '<div class="row">' +
+        '<button class="btn dark" data-act="withdraw">' + ICON.wallet + ' سحب</button>' +
+        '<button class="btn dark" data-act="go:history">' + ICON.clock + ' السجل</button>' +
+      '</div>' +
+      '<div class="tiny" style="margin-top:12px">محسوب من الأفعال اللي التطبيق نفّذها وسجّلها</div>' +
+      '</div>';
+    html += '</div><div class="col">';
+
+    html += '<div class="tiles">' +
+      '<div class="tile"><b class="num">' + (avail == null ? '—' : avail) + '</b><span>مهمة متاحة</span></div>' +
+      '<div class="tile"><b class="num">' + connectedCount() + '/' + list.length + '</b><span>حسابات شغالة</span></div>' +
+      '<div class="tile"><b class="num">' + n(t.todayCount) + '</b><span>فعل النهاردة</span></div>' +
+      '</div>';
+
+    html += '<div class="sectitle"><h3>آخر نشاط</h3><a data-act="go:history">الكل</a></div>';
+    if (!recent.length) {
+      html += '<div class="rows"><div class="row"><div class="txt"><div class="t1">لسه مفيش نشاط</div><div class="t2">أول ما التطبيق ينفّذ فعل هيظهر هنا</div></div></div></div>';
+    } else {
+      html += '<div class="rows">' + recent.map(rowHtml).join('') + '</div>';
+    }
+    html += '</div></div>';
+
+    if (!running) {
+      html += '<button class="btn" data-act="start" style="margin-top:18px">ابدأ التنفيذ</button>';
+    } else {
+      html += '<button class="btn dark" data-act="stop" style="margin-top:18px">وقّف التنفيذ</button>';
+    }
+    return html;
+  }
+
+  function rowHtml(h) {
+    var like = h.act === 'like';
+    var ok = h.st === 'ok' || h.st === 'on_check';
+    var sub = '@' + esc(h.acc || '') + ' · <span class="num-ltr">' + clock(h.t) + '</span>';
+    if (h.st === 'on_check') sub += ' · لسه بتتأكد';
+    if (h.st === 'test') sub += ' · تجربة';
+    if (h.st === 'err') sub += ' · ' + esc(h.err || 'فشل');
+    return '<div class="row">' +
+      '<div class="act-ico ' + (like ? 'like' : '') + '">' + (like ? ICON.heart : ICON.follow) + '</div>' +
+      '<div class="txt"><div class="t1">' + actLabel(h.act) + ' <span class="num-ltr">' + esc(h.target || '') + '</span></div>' +
+      '<div class="t2">' + sub + '</div></div>' +
+      '<div class="money ' + (ok ? '' : 'mut') + '">' + (h.st === 'test' ? 'تجربة' : (ok ? '+' + money(h.reward) : '—')) + '</div>' +
+      '</div>';
+  }
+
+  function renderLive() {
+    var w = worker(), cur = w.current || {}, q = w.queue || [];
+    var running = !!w.running;
+    var html = '<div class="head">' +
+      '<div class="titles"><h2>التنفيذ المباشر</h2><div class="sub">' + (running ? 'شغال على حساب واحد دلوقتي' : 'مش شغال دلوقتي') + '</div></div>' +
+      '<span class="chip ' + (running ? (w.paused ? 'warn' : 'ok') : 'off') + ' dot">' + (running ? (w.paused ? 'متوقف مؤقتاً' : 'شغال') : 'واقف') + '</span>' +
+      '</div>';
+
+    html += '<div class="card live cur" id="liveCur">';
+    if (cur.account) {
+      html += '<div class="top" style="display:flex;align-items:center;gap:12px">' +
+        '<div class="avatar"><span>' + esc((cur.account || '?').substring(0, 1).toUpperCase()) + '</span></div>' +
+        '<div style="flex:1"><div class="name">@' + esc(cur.account) + '</div><div class="meta">بينفذ دلوقتي</div></div>' +
+        '<span class="chip ok">مباشر</span></div>' +
+        '<div class="doin"><span class="big">' + actLabel(cur.action) + ' <span class="num-ltr">' + esc(cur.target || '') + '</span></span></div>' +
+        '<div class="pbar"><i style="width:' + (cur.progress || 0) + '%"></i></div>' +
+        '<div class="stat"><span>باقي ' + (cur.nextIn || 0) + ' ثانية</span><span>' + (cur.progress || 0) + '%</span></div>';
+    } else {
+      html += '<div style="text-align:center;padding:20px 0">' +
+        '<h3 style="margin-bottom:8px">' + (running ? 'مستني مهام' : 'التنفيذ واقف') + '</h3>' +
+        '<p class="sub">' + esc(w.note || '') + '</p></div>';
+    }
+    html += '<div class="actions">' +
+      (running
+        ? '<button class="btn dark" data-act="pause">' + (w.paused ? 'كمّل' : 'إيقاف مؤقت') + '</button>'
+        : '<button class="btn" data-act="start">ابدأ التنفيذ</button>') +
+      '<button class="btn dark" data-act="speed">سرعة ' + speedLabel() + '</button>' +
+      '</div>';
+    html += '</div>';
+
+    html += '<div class="sectitle"><h3>الطابور</h3><span class="tiny">' + (w.note || '') + '</span></div>';
+    if (!q.length) {
+      html += '<div class="rows"><div class="row"><div class="txt"><div class="t1">الطابور فاضي</div><div class="t2">أول ما تبدأ، الأفعال هتظهر هنا</div></div></div></div>';
+    } else {
+      html += '<div class="rows">' + q.map(function (item) {
+        var chip = item.state === 'تم' ? 'ok' : (item.state === 'جاري' ? 'warn' : 'off');
+        return '<div class="row">' +
+          '<div class="act-ico ' + (item.action === 'like' ? 'like' : '') + '">' + (item.action === 'like' ? ICON.heart : ICON.follow) + '</div>' +
+          '<div class="txt"><div class="t1">' + actLabel(item.action) + ' <span class="num-ltr">' + esc(item.target || '') + '</span></div>' +
+          '<div class="t2">@' + esc(item.account || '') + '</div></div>' +
+          '<span class="chip ' + chip + '">' + esc(item.state) + '</span></div>';
+      }).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function speedLabel() {
+    var s = settings().speed || 'normal';
+    return s === 'calm' ? 'هادية' : (s === 'fast' ? 'سريعة' : 'عادية');
+  }
+
+  function renderHistory() {
+    var t = totals(), bars = t.bars || [];
+    var items = ((S.state && S.state.history) || []).filter(function (h) {
+      return S.filter === 'all' || h.act === S.filter;
+    });
+    var max = 0.0001;
+    bars.forEach(function (b) { if (b.v > max) max = b.v; });
+    var bestIdx = 0;
+    bars.forEach(function (b, i) { if (b.v > (bars[bestIdx] ? bars[bestIdx].v : 0)) bestIdx = i; });
+
+    var html = '<div class="head">' +
+      '<div class="titles"><h2>السجل والأرباح</h2><div class="sub">كل فعل اتنفذ وكل مليم دخل</div></div>' +
+      '</div>';
+
+    html += '<div class="card week">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between">' +
+        '<span class="tiny">أرباح الأسبوع</span>' +
+        '<span class="chip ok">' + n(t.weekCount) + ' فعل</span>' +
+      '</div>' +
+      '<div class="amount num" style="margin-top:6px">' + money(t.weekEarn) + '</div>' +
+      '<div class="chart">' + bars.map(function (b, i) {
+        var h = Math.max(8, Math.round((b.v / max) * 92));
+        return '<div class="b ' + (i === bestIdx && b.v > 0 ? 'on' : '') + '"><i style="height:' + h + 'px"></i><span>' + esc(b.d) + '</span></div>';
+      }).join('') + '</div>' +
+      '</div>';
+
+    html += '<div class="filters">' +
+      '<button data-act="filter:all" class="' + (S.filter === 'all' ? 'on' : '') + '">الكل</button>' +
+      '<button data-act="filter:follow" class="' + (S.filter === 'follow' ? 'on' : '') + '">متابعة</button>' +
+      '<button data-act="filter:like" class="' + (S.filter === 'like' ? 'on' : '') + '">لايك</button>' +
+      '</div>';
+
+    if (!items.length) {
+      html += '<div class="rows"><div class="row"><div class="txt"><div class="t1">مفيش أفعال في السجل</div><div class="t2">لسه مفيش حاجة اتنفذت</div></div></div></div>';
+    } else {
+      html += '<div class="rows">' + items.map(rowHtml).join('') + '</div>';
+    }
+    return html;
+  }
+
+  function renderSettings() {
+    var st = settings();
+    var speed = st.speed || 'normal';
+    var list = accounts();
+    var html = '<div class="head">' +
+      '<div class="titles"><h2>الإعدادات</h2><div class="sub">تحكم في السرعة والحدود</div></div>' +
+      '</div>';
+
+    html += '<div class="sectitle"><h3>سرعة التنفيذ</h3></div>' +
+      '<div class="card"><div class="seg">' +
+        '<button data-act="speed:calm" class="' + (speed === 'calm' ? 'on' : '') + '">هادية</button>' +
+        '<button data-act="speed:normal" class="' + (speed === 'normal' ? 'on' : '') + '">عادية</button>' +
+        '<button data-act="speed:fast" class="' + (speed === 'fast' ? 'on' : '') + '">سريعة</button>' +
+      '</div><p class="sub" style="margin-top:12px;font-size:12.5px">فاصل ' + delayHint(speed) + ' بين كل فعل، عشان الحساب ميتقفلش.</p></div>';
+
+    html += '<div class="sectitle"><h3>الحد اليومي لكل حساب</h3></div>';
+    if (!list.length) {
+      html += '<div class="card flat"><p class="sub">ضيف حساب الأول عشان تحدد حده اليومي.</p></div>';
+    } else {
+      html += '<div class="rows">' + list.map(function (a) {
+        var cap = a.cap || st.dailyCap || 80;
+        return '<div class="setrow">' +
+          '<div><div class="t">@' + esc(a.username) + '</div><div class="d">فعل النهاردة: ' + (a.todayCount || 0) + '</div></div>' +
+          '<div class="stepper">' +
+            '<button data-act="cap:-" data-user="' + esc(a.username) + '">−</button>' +
+            '<b>' + cap + '</b>' +
+            '<button data-act="cap:+" data-user="' + esc(a.username) + '">+</button>' +
+          '</div></div>';
+      }).join('') + '</div>';
+    }
+
+    html += '<div class="sectitle" style="margin-top:22px"><h3>عام</h3></div>' +
+      '<div class="rows">' +
+        '<div class="setrow"><div><div class="t">وضع التجربة</div><div class="d">يجرب المهام من غير أفعال حقيقية</div></div>' +
+          '<div class="switch ' + (st.testMode !== false ? 'on' : '') + '" data-act="toggle:testMode"><i></i></div></div>' +
+        '<div class="setrow"><div><div class="t">التنبيهات</div><div class="d">قولي لو حساب وقف أو الجلسة خلصت</div></div>' +
+          '<div class="switch ' + (st.notifications !== false ? 'on' : '') + '" data-act="toggle:notifications"><i></i></div></div>' +
+        '<div class="setrow" data-act="changeKey"><div><div class="t">المفتاح</div><div class="d">' + (S.state && S.state.hasKey ? 'متسجل على الجهاز' : 'مفيش مفتاح') + '</div></div>' +
+          '<span class="tiny">تغيير</span></div>' +
+        '<div class="setrow"><div><div class="t">تشخيص</div><div class="d">' + esc((worker().note || '') + (worker().lastApi ? ' · ' + worker().lastApi : '')) + '</div></div></div>' +
+        '<div class="setrow" data-act="sync"><div><div class="t">زامن الحسابات</div><div class="d">يقرأ الحسابات والحدود من pr.social</div></div>' +
+          '<span class="tiny">الآن</span></div>' +
+        '<div class="setrow" data-act="clearHistory"><div><div class="t">مسح السجل</div><div class="d">يمسح الأفعال المسجلة على الجهاز</div></div>' +
+          '<span class="tiny">مسح</span></div>' +
+      '</div>' +
+      '<p class="tiny" style="text-align:center;margin-top:22px">PR Worker · نسخة 1.0.0</p>';
+    return html;
+  }
+
+  function delayHint(speed) {
+    var base = 15;
+    if (speed === 'calm') base = 30;
+    if (speed === 'fast') base = 9;
+    return base + ' ثانية';
+  }
+
+  // ---------- shell ----------
+  function renderNav() {
+    var nav = document.getElementById('nav');
+    var brand = '<div class="brand"><i>' + ICON.bolt + '</i><span>PR Worker</span></div>';
+    var items = NAV.map(function (item) {
+      return '<button data-act="go:' + item.k + '" class="' + (S.route === item.k ? 'on' : '') + '">' +
+        ICON[item.i] + '<span>' + item.t + '</span></button>';
+    }).join('');
+    nav.innerHTML = brand + items + '<div class="spacer"></div>';
+    nav.style.display = (S.route === 'start') ? 'none' : 'flex';
+  }
+
+  function render() {
+    var view = document.getElementById('view');
+    var html = '';
+    if (S.route === 'start') html = renderStart();
+    else if (S.route === 'accounts') html = renderAccounts();
+    else if (S.route === 'live') html = renderLive();
+    else if (S.route === 'history') html = renderHistory();
+    else if (S.route === 'settings') html = renderSettings();
+    else html = renderHome();
+    view.innerHTML = html;
+    renderNav();
+  }
+
+  // ---------- data ----------
+  function load(keepRoute) {
+    return call('state').then(function (st) {
+      if (!st || st.ok === false) return;
+      S.state = st;
+      if (!st.hasKey) S.route = 'start';
+      else if (!keepRoute && S.route === 'start') S.route = 'home';
+      render();
+    });
+  }
+
+  function patch() {
+    if (!S.state) return;
+    call('worker').then(function (w) {
+      if (!w || w.ok === false) return;
+      S.state.worker = w;
+      if (S.route === 'live' || S.route === 'home') render();
+    });
+  }
+
+  function startPolling() {
+    if (S.timer) clearInterval(S.timer);
+    S.timer = setInterval(function () {
+      if (S.route === 'live' || S.route === 'home') patch();
+    }, 2000);
+  }
+
+  // ---------- actions ----------
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (!el) return;
+    var act = el.getAttribute('data-act');
+    var user = el.getAttribute('data-user');
+
+    if (act.indexOf('go:') === 0) {
+      S.route = act.substring(3);
+      render();
+      if (S.route === 'history') load(true);
+      return;
+    }
+    if (act === 'paste') {
+      call('paste').then(function (r) {
+        if (r && r.ok && r.text) {
+          var inp = document.getElementById('keyInput');
+          if (inp) inp.value = r.text;
+          toast('المفتاح اتلصق');
+        } else toast('مفيش حاجة في الكليبورد');
+      });
+      return;
+    }
+    if (act === 'verify') {
+      var input = document.getElementById('keyInput');
+      var key = input ? input.value.trim() : '';
+      if (!key) { toast('حط المفتاح الأول'); return; }
+      toast('بنتأكد من المفتاح…');
+      call('verifyKey', { key: key }).then(function (r) {
+        if (r && r.ok) {
+          S.state = r.state;
+          toast('المفتاح شغال · ' + (r.services || 0) + ' خدمة متاحة');
+          S.route = accounts().length ? 'home' : 'accounts';
+          render();
+          if (!accounts().length) toast('دلوقتي ضيف حساب إنستجرام');
+        } else {
+          toast((r && r.message) || 'المفتاح مش راضي يشتغل');
+        }
+      });
+      return;
+    }
+    if (act === 'howto') {
+      call('openUrl', { url: 'https://pr.social' });
+      return;
+    }
+    if (act === 'add') {
+      call('addAccount').then(function () { toast('سجّل الدخول في إنستجرام، وبعدها اقفل النافذة'); });
+      return;
+    }
+    if (act === 'login') {
+      call('relogin', { username: user }).then(function () { toast('سجّل الدخول من جديد'); });
+      return;
+    }
+    if (act === 'menu') {
+      openMenu(user);
+      return;
+    }
+    if (act === 'start') {
+      call('start').then(function () { toast('بدأ التنفيذ'); load(true); });
+      return;
+    }
+    if (act === 'stop') {
+      call('stop').then(function () { toast('وقّف التنفيذ'); load(true); });
+      return;
+    }
+    if (act === 'pause') {
+      var p = !(worker().paused);
+      call('pause', { paused: p }).then(function () { load(true); });
+      return;
+    }
+    if (act === 'withdraw') {
+      call('openUrl', { url: 'https://pr.social/wallet' });
+      return;
+    }
+    if (act === 'speed') {
+      S.route = 'settings';
+      render();
+      return;
+    }
+    if (act.indexOf('speed:') === 0) {
+      call('setSetting', { key: 'speed', value: act.substring(6) }).then(function () { load(true); });
+      return;
+    }
+    if (act.indexOf('toggle:') === 0) {
+      var k = act.substring(7);
+      var cur = settings()[k] !== false;
+      call('setSetting', { key: k, value: !cur }).then(function () { load(true); });
+      return;
+    }
+    if (act.indexOf('filter:') === 0) {
+      S.filter = act.substring(7);
+      render();
+      return;
+    }
+    if (act.indexOf('cap:') === 0) {
+      var acc = accounts().filter(function (a) { return a.username === user; })[0];
+      if (!acc) return;
+      var cap = acc.cap || settings().dailyCap || 80;
+      cap = act.substring(4) === '+' ? Math.min(500, cap + 10) : Math.max(10, cap - 10);
+      call('setCap', { username: user, cap: cap }).then(function (st) { S.state = st; render(); });
+      return;
+    }
+    if (act === 'changeKey') {
+      S.route = 'start';
+      render();
+      return;
+    }
+    if (act === 'sync') {
+      toast('بزامن الحسابات…');
+      call('syncAccounts').then(function (st) {
+        if (st && st.accounts) { S.state = st; render(); toast('اتزامنت'); }
+        else toast('مش قادر أزامن');
+      });
+      return;
+    }
+    if (act === 'clearHistory') {
+      call('clearHistory').then(function (st) { if (st && st.accounts) S.state = st; load(true); toast('السجل اتمسح'); });
+      return;
+    }
+  });
+
+  function openMenu(username) {
+    var acc = accounts().filter(function (a) { return a.username === username; })[0];
+    if (!acc) return;
+    var sheet = document.getElementById('sheet');
+    var body = document.getElementById('sheetBody');
+    var stopped = acc.status === 'stopped';
+    body.innerHTML = '<h3>@' + esc(username) + '</h3>' +
+      '<p class="sub" style="margin-bottom:14px">' + esc(accMeta(acc)) + '</p>' +
+      '<button class="btn ghost" data-sheet="login">تسجيل الدخول من جديد</button>' +
+      '<button class="btn ghost" data-sheet="toggleAcc">' + (stopped ? 'شغّل الحساب' : 'وقّف الحساب') + '</button>' +
+      '<button class="btn ghost" data-sheet="delAcc">امسح الحساب من الجهاز</button>';
+    sheet.classList.add('on');
+    body.querySelectorAll('[data-sheet]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var a = b.getAttribute('data-sheet');
+        if (a === 'login') { sheet.classList.remove('on'); call('relogin', { username: username }); return; }
+        if (a === 'toggleAcc') {
+          call('setAccountStatus', { username: username, status: stopped ? 'connected' : 'stopped' }).then(function (st) {
+            S.state = st; sheet.classList.remove('on'); render();
+          });
+          return;
+        }
+        if (a === 'delAcc') {
+          call('removeAccount', { username: username }).then(function (st) {
+            S.state = st; sheet.classList.remove('on'); render();
+          });
+        }
+      });
+    });
+  }
+
+  document.getElementById('sheetClose').addEventListener('click', function () {
+    document.getElementById('sheet').classList.remove('on');
+  });
+  document.getElementById('sheet').addEventListener('click', function (e) {
+    if (e.target.id === 'sheet') e.currentTarget.classList.remove('on');
+  });
+
+  // ---------- boot ----------
+  load(false).then(function () {
+    if (!S.state) {
+      document.getElementById('view').innerHTML = '<div class="boot">مش قادر أفتح التطبيق</div>';
+    }
+    startPolling();
+  });
+})();
+</script>
+
+<script>
+(function () {
+  var b = document.getElementById('startToggle');
+  if (!b) return;
+  b.addEventListener('click', function () {
+    var onStart = !!document.querySelector('#view .start');
+    if (onStart) { location.reload(); return; }
+    window.MOCK_STATE.hasKey = false;
+    window.MOCK_STATE.key = '';
+    window.PRW.refresh();
+    b.textContent = 'رجوع للتطبيق';
+  });
+})();
+</script>
+</body>
+</html>
