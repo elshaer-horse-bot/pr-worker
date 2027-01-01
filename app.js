@@ -254,6 +254,28 @@
     return n;
   }
 
+  var REASONS = {
+    banned: ['إنستجرام وقفت الحساب', 'الحساب مقفول من إنستجرام. امسحه من هنا وراجعه من إنستجرام.'],
+    unlinked: ['الحساب مش مربوط بالخدمة', 'أضفه تاني من pr.social وبعدها اضغط «زامن».'],
+    check_failed: ['الحساب فشل في فحص الخدمة', 'ظبط البروفايل (صورة، منشورات، متابعين حقيقيين) وبعدها أضفه تاني.'],
+    check_pending: ['الحساب مستني فحص من الخدمة', 'استنى شوية لحد ما الفحص يخلص.'],
+    not_confirmed: ['الحساب محتاج تأكيد', 'اعمل أول لايك للحساب من إنستجرام نفسه وبعدها شغّله.'],
+    limit_hour: ['خلص حد الساعة اللي انت حددته', 'استنى بداية الساعة الجديدة أو ارفع الحد من الإعدادات.'],
+    limit_day: ['خلص حد اليوم اللي انت حددته', 'استنى بكرة أو ارفع الحد من الإعدادات.'],
+    account_paused: ['إنستجرام وقّفت الحساب مؤقتًا', 'سيبه يرتاح كام ساعة وبعدها شغّله تاني.'],
+    account_limit: ['إنستجرام حطت حد على الحساب دلوقتي', 'استنى المدة اللي إنستجرام طلبتها وبعدها شغّله.'],
+    session: ['الجلسة انتهت', 'اضغط «تسجيل الدخول من جديد» من قائمة الحساب.'],
+    offline: ['الإنترنت فصل أو الخدمة مش راضية', 'اتأكد من النت واضغط «زامن» تاني.'],
+    user: ['انت وقّفت الحساب', 'اضغط «شغّل الحساب» من قائمته لما تحب.'],
+    unknown: ['وقف بسبب غير معروف', 'جرّب «شغّل الحساب»، ولو وقف تاني امسحه وأضفه من جديد.']
+  };
+
+  function stopInfo(a) {
+    var k = a.stopReason || 'unknown';
+    if (!REASONS[k]) k = 'unknown';
+    return REASONS[k];
+  }
+
   function clockStr(ts) {
     var d = new Date(ts), h = d.getHours(), m = d.getMinutes();
     var ap = h < 12 ? 'ص' : 'م', hh = h % 12; if (hh === 0) hh = 12;
@@ -298,6 +320,8 @@
       var hCap = s.settings.hourlyCap || 6, dCap = s.settings.dailyCap || 60;
       if (actsSince(3600000) >= hCap || actsSince(86400000) >= dCap) {
         s.run.paused = true;
+        var why = actsSince(86400000) >= dCap ? 'limit_day' : 'limit_hour';
+        if (s.run.active) (s.accounts || []).forEach(function (x) { if (x.username === s.run.active.username) x.stopReason = why; });
         wset(s);
         S.state = wstate();
         if (S.route === 'home' || S.route === 'live' || S.route === 'history' || S.route === 'settings') render();
@@ -410,7 +434,16 @@
         var d2 = wdef();
         d2.accounts = list.map(function (a) {
           var u = typeof a === 'string' ? a : (a.username || a.account || a.name || '');
-          return { username: String(u).replace(/^@/, ''), status: 'connected', cap: (a && a.cap) || d2.settings.dailyCap || 80 };
+          var acc = { username: String(u).replace(/^@/, ''), status: 'connected', cap: (a && a.cap) || d2.settings.dailyCap || 80 };
+          if (a && typeof a === 'object') {
+            acc.pStatus = a.status || '';
+            acc.checkStatus = a.check_status || '';
+            if (a.status === 'banned') { acc.status = 'stopped'; acc.stopReason = 'banned'; }
+            else if (a.status === 'unlinked') { acc.status = 'stopped'; acc.stopReason = 'unlinked'; }
+            else if (a.check_status === 'failed') { acc.status = 'stopped'; acc.stopReason = 'check_failed'; }
+            else if (a.check_status === 'pending') { acc.status = 'stopped'; acc.stopReason = 'check_pending'; }
+          }
+          return acc;
         }).filter(function (a) { return !!a.username; });
         wset(d2);
         return wstate();
@@ -430,7 +463,12 @@
     }
     if (method === 'setAccountStatus') {
       d = wdef();
-      (d.accounts || []).forEach(function (a) { if (a.username === args.username) a.status = args.status; });
+      (d.accounts || []).forEach(function (a) {
+        if (a.username !== args.username) return;
+        a.status = args.status;
+        if (args.status === 'stopped') a.stopReason = a.stopReason || 'user';
+        else a.stopReason = '';
+      });
       wset(d); return Promise.resolve(wstate());
     }
     return Promise.resolve({ ok: false, message: 'مش متاح في المتصفح' });
@@ -509,7 +547,7 @@
   function previewNote() { return ''; }
 
 
-  var PAGE_BUILD = '202701012414';
+  var PAGE_BUILD = '202701012418';
   var AVIEW = 'main';
   var ATRIG = null;
   var ANAME = { bg: 'الخلفية', accent: 'لون الأزرار', size: 'حجم الخط', rad: 'زوايا الكروت', lang: 'اللغة', speed: 'سرعة التنفيذ', cap: 'الحد اليومي' };
@@ -730,6 +768,12 @@
         : (a.status === 'stopped' ? (a.lastError || 'متوقف — مش هيشتغل لحد ما تشغله')
           : (a.lastActionAt ? 'آخر فعل ' + ago(a.lastActionAt) : 'جاهز يبدأ'));
       var actv = worker().active, nowT = Date.now(), turn = '';
+      var stopTxt = '';
+      if (a.status === 'stopped') {
+        var si = stopInfo(a);
+        stopTxt = '<div style="margin-top:8px"><div style="font-size:13px;font-weight:800;color:var(--warn,#e0a800)">' + esc(si[0]) + '</div>' +
+          '<div class="sub" style="font-size:12px;margin-top:2px">' + esc(si[1]) + '</div></div>';
+      }
       if (a.status === 'stopped') {
         turn = '';
       } else if (worker().running) {
@@ -743,6 +787,7 @@
           '<div class="avatar">' + (a.photo ? '<img src="' + esc(a.photo) + '" alt="">' : '<span>' + esc((a.username || '?').charAt(0).toUpperCase()) + '</span>') + '</div>' +
           '<div class="who"><div class="name">@' + esc(a.username) + '</div><div class="meta">' + esc(meta) + '</div>' +
             (turn ? '<div class="meta" style="color:var(--green-ink);font-weight:700">' + esc(turn) + '</div>' : '') + '</div>' +
+          stopTxt +
           tag +
         '</div>' +
         '<div class="progress"><span class="n">' + used + ' / ' + cap + '</span><div class="bar"><i style="width:' + pct + '%"></i></div></div>' +
