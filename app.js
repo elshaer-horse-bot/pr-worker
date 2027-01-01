@@ -265,12 +265,21 @@
       if (S.route === 'home' || S.route === 'live' || S.route === 'history') render();
     }, 12000);
   }
+  var PROXY = 'https://prsocial-proxy.elshaer-horse-12-2026.workers.dev';
   function wapi(path, key) {
-    return fetch('https://api.pr.social/api/v1' + path + (key ? (path.indexOf('?') >= 0 ? '&' : '?') + 'api_token=' + encodeURIComponent(key) : ''), { mode: 'cors', headers: { Accept: 'application/json' } })
-      .then(function (r) { return r.json().then(function (b) { return { ok: true, body: b }; }); })
+    var url = PROXY + '/api/v1' + path + (key ? (path.indexOf('?') >= 0 ? '&' : '?') + 'api_token=' + encodeURIComponent(key) : '');
+    return fetch(url, { mode: 'cors', headers: { Accept: 'application/json' } })
+      .then(function (r) {
+        return r.text().then(function (t) {
+          var b = null;
+          try { b = JSON.parse(t); } catch (e) {}
+          if (b === null) return { ok: false, blocked: true };
+          return { ok: true, body: b };
+        });
+      })
       .catch(function () { return { ok: false, blocked: true }; });
   }
-  var BLOCKED = 'مش قادر أوصل لـ pr.social من المتصفح: الـ API بيسمح لموقعه هو بس (CORS). ';
+  var BLOCKED = 'مش قادر أوصل للسيرفر الوسيط دلوقتي. ';
   function webReply(method, args) {
     args = args || {};
     var d;
@@ -280,7 +289,10 @@
       d = wdef();
       if (!d.settings.testMode) {
         return wapi('/services', d.key).then(function (r) {
-          return { ok: false, blocked: true, message: BLOCKED + 'التنفيذ الحقيقي محتاج سيرفر صغير (أو تطبيق الموبايل). فعّل «وضع التجربة» عشان تجرب الشاشات والسجل.' };
+          if (r.ok && r.body && r.body.error === 'api_token_invalid') {
+            return { ok: false, message: 'المفتاح مش صح. حط مفتاح pr.social الصحيح الأول.' };
+          }
+          return { ok: false, message: 'التنفيذ الحقيقي محتاج جلسة إنستجرام، ودي بتتعمل جوه تطبيق الموبايل. في المتصفح فعّل «وضع التجربة» عشان تشوف الشاشات والسجل شغالين.' };
         });
       }
       d.run.running = true; d.run.paused = false; d.run.since = Date.now();
@@ -313,14 +325,26 @@
           return { ok: false, saved: true, state: wstate(), message: 'المفتاح اتحفظ على الجهاز. ' + BLOCKED + 'التحقق الحقيقي محتاج سيرفر صغير.' };
         }
         if (r.body && r.body.error) return { ok: false, message: 'المفتاح مش راضي يشتغل: ' + r.body.error };
+        if (!r.body || !(r.body.services || r.body.ok || Array.isArray(r.body))) return { ok: false, message: 'رد غير متوقع من pr.social' };
         d2.key = k; wset(d2);
         return { ok: true, state: wstate() };
       });
     }
     if (method === 'syncAccounts') {
       d = wdef();
+      if (!d.key) return Promise.resolve({ ok: false, message: 'حط مفتاح pr.social الأول.' });
       return wapi('/accounts', d.key).then(function (r) {
-        return { ok: false, blocked: !!r.blocked, message: BLOCKED + 'زامن الحسابات محتاج سيرفر صغير.' };
+        if (!r.ok) return { ok: false, message: BLOCKED + 'جرب تاني بعد شوية.' };
+        if (r.body && r.body.error) return { ok: false, message: 'مش قادر أزامن: ' + r.body.error };
+        var list = (r.body && (r.body.accounts || r.body.data)) || [];
+        if (!Array.isArray(list)) return { ok: false, message: 'رد غير متوقع من pr.social' };
+        var d2 = wdef();
+        d2.accounts = list.map(function (a) {
+          var u = typeof a === 'string' ? a : (a.username || a.account || a.name || '');
+          return { username: String(u).replace(/^@/, ''), status: 'connected', cap: (a && a.cap) || d2.settings.dailyCap || 80 };
+        }).filter(function (a) { return !!a.username; });
+        wset(d2);
+        return wstate();
       });
     }
     if (method === 'addAccount' || method === 'relogin') {
