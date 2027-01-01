@@ -236,7 +236,8 @@
   function menuOpen() { var m = menuEl(); return !!m && m.classList.contains('on'); }
 
   function positionMenu(trigger) {
-    var m = menuEl(), b = document.getElementById('appearanceBtn') || trigger;
+    var m = menuEl(), b = trigger;
+    if (!b || !b.getBoundingClientRect().width) b = document.getElementById('appearanceBtn');
     var w = Math.min(344, window.innerWidth - 24);
     var r = (b || trigger).getBoundingClientRect();
     var top = r.bottom + 8;
